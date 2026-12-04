@@ -1687,6 +1687,26 @@ static int status_parse_post(jk_ws_service_t *s,
     return JK_TRUE;
 }
 
+/*
+ * Returns the value of the named request header, or NULL if it is absent
+ * or occurs more than once (ambiguous values are treated as missing).
+ */
+static const char *status_get_single_header(jk_ws_service_t *s,
+                                            const char *name)
+{
+    const char *val = NULL;
+    unsigned int i;
+    unsigned int count = 0;
+
+    for (i = 0; i < s->num_headers; i++) {
+        if (s->headers_names[i] && !strcasecmp(s->headers_names[i], name)) {
+            val = s->headers_values[i];
+            count++;
+        }
+    }
+    return count == 1 ? val : NULL;
+}
+
 static void write_html_refresh_response(jk_ws_service_t *s,
                                         status_endpoint_t *p,
                                         const char *err,
@@ -5212,7 +5232,8 @@ static int JK_METHOD service(jk_endpoint_t *e,
         if((JK_STATUS_CMD_UPDATE == cmd
             || JK_STATUS_CMD_RESET == cmd
             || JK_STATUS_CMD_RECOVER == cmd)
-           && strcmp("POST", s->method)) {
+           && !(!strcmp("POST", s->method)
+               || status_get_single_header(s, "X-API-Client"))) {
             jk_log(l, JK_LOG_WARNING,
                    "Status worker '%s' command '%s' denied for HTTP method '%s' (not POST) for user '%s' [%s] from %s [%s]",
                    w->name,
