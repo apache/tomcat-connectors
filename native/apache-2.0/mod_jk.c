@@ -1135,6 +1135,10 @@ static int init_ws_service(apache_private_data_t * private_data,
         int need_content_length_header = (!s->is_chunked
                                           && s->content_length ==
                                           0) ? JK_TRUE : JK_FALSE;
+        /* No request body will be sent to the back end. This remains set
+         * once a content-length header has been found.
+         */
+        int no_body = need_content_length_header;
         const apr_array_header_t *t = apr_table_elts(r->headers_in);
         if (t && t->nelts) {
             int i;
@@ -1151,8 +1155,20 @@ static int init_ws_service(apache_private_data_t * private_data,
             for (i = 0; i < t->nelts; i++) {
                 char *hname = apr_pstrdup(r->pool, elts[i].key);
                 if (!strcasecmp(hname, "content-length")) {
-                    if (need_content_length_header) {
+                    if (no_body) {
+                        /* The content-length header sent to the back end
+                         * must be consistent with the request body sent to
+                         * the back end. A sub-request may have a non-zero
+                         * content-length header that was copied from the
+                         * main request although no request body is sent
+                         * for a sub-request. If that header was passed
+                         * unchanged, the back end would wait for a request
+                         * body that is never sent.
+                         */
                         need_content_length_header = JK_FALSE;
+                        s->headers_values[i - off] = "0";
+                        s->headers_names[i - off] = hname;
+                        continue;
                     } else if (s->is_chunked) {
                         s->num_headers--;
                         off++;

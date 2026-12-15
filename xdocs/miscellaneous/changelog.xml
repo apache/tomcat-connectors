@@ -65,6 +65,12 @@
       <update>
         Integrate only remaining (small) support m4 into configure.ac. (rjung)
       </update>
+      <fix>
+        Ensure that the <code>Content-Length</code> header sent to the back end
+        is consistent with the request body sent to the back end. A sub-request
+        could be sent with the non-zero <code>Content-Length</code> header of
+        the main request but without a request body. (markt)
+      </fix>
     </changelog>
   </subsection>
   <subsection name="IIS">
