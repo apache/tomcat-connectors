@@ -71,6 +71,11 @@
         could be sent with the non-zero <code>Content-Length</code> header of
         the main request but without a request body. (markt)
       </fix>
+      <fix>
+        When using <code>JkAutoAlias</code>, convert the path to the canonical
+        form for the platform before testing for <code>WEB-INF</code>,
+        <code>META-INF</code> and WAR files. (markt)
+      </fix>
     </changelog>
   </subsection>
   <subsection name="IIS">

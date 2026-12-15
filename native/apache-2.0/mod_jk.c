@@ -3976,8 +3976,33 @@ static int jk_translate(request_rec * r)
                     char *context_dir = NULL;
                     char *context_path = NULL;
                     char *child_dir = NULL;
-                    char *index = clean_uri;
-                    char *suffix = strchr(index + 1, '/');
+                    char *alias_path = NULL;
+                    char *index;
+                    char *suffix;
+
+                    /* httpd converts the file name to the canonical form for
+                     * the platform before the file is served. On Windows,
+                     * for example, trailing dots and spaces are removed from
+                     * each path segment and '\' is a path separator. Convert
+                     * the path to the same canonical form here so the checks
+                     * below are made against the path that will be served.
+                     */
+                    if (apr_filepath_merge(&alias_path, NULL, clean_uri + 1,
+                                           APR_FILEPATH_SECUREROOT |
+                                           APR_FILEPATH_NOTABSOLUTE,
+                                           r->pool) != APR_SUCCESS
+                        || alias_path == NULL || *alias_path == '\0') {
+                        if (JK_IS_DEBUG_LEVEL(l))
+                            jk_log(l, JK_LOG_DEBUG,
+                                   "AutoAlias invalid path for URI: %s",
+                                   r->uri);
+                        JK_TRACE_EXIT(l);
+                        return DECLINED;
+                    }
+                    alias_path = apr_pstrcat(r->pool, "/", alias_path, NULL);
+
+                    index = alias_path;
+                    suffix = strchr(index + 1, '/');
                     if (suffix != NULL) {
                         int size = (int)(suffix - index);
                         context_dir = apr_pstrndup(r->pool, index, size);
@@ -4019,8 +4044,7 @@ static int jk_translate(request_rec * r)
                         apr_stat(&finfo, context_path, APR_FINFO_TYPE,
                                  r->pool);
                         if (finfo.filetype == APR_DIR) {
-                            char *ret = apr_pstrcat(r->pool, conf->alias_dir, clean_uri, NULL);
-                            /* Add code to verify real path ap_os_canonical_name */
+                            char *ret = apr_pstrcat(r->pool, conf->alias_dir, alias_path, NULL);
                             if (ret != NULL) {
                                 if (JK_IS_DEBUG_LEVEL(l))
                                     jk_log(l, JK_LOG_DEBUG,
