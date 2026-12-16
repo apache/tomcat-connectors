@@ -79,13 +79,18 @@ jobs:
       run: |
         echo on
         sudo apt-get update
-        sudo apt-get install apache2-dev libtool
+        sudo apt-get install apache2-dev libtool-bin
+        sudo apt-get purge packages-microsoft-prod
         echo "installed packages:"
         dpkg -l | sort
         echo "apt search libtool:"
         apt search libtool
         echo "libtool --version:"
         libtool --version
+        echo "ld --verbose:"
+        ld --verbose
+        echo "ld -V:"
+        ld -V
         cd native
         sh buildconf.sh
         ./configure --with-apxs=/usr/bin/apxs2
