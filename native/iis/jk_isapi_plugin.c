@@ -91,6 +91,7 @@
 #define CONTENT_LENGTH                    "CONTENT-LENGTH:"
 #define ALL_HEADERS                       "ALL_RAW"
 #else
+#define CONTENT_LENGTH                    "CONTENT_LENGTH:"
 #define ALL_HEADERS                       "ALL_HTTP"
 #endif
 

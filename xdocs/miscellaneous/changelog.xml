@@ -112,6 +112,9 @@
         the end of that line or beyond the end of the headers. Only pass the
         headers that were found to Tomcat. (markt)
       </fix>
+      <fix>
+        Fix compilation when <code>USE_CGI_HEADERS</code> is defined. (markt)
+      </fix>
       <update>
         The syntax for URI mapping rules that are specific to a virtual host
         has changed from <code>/host/uri</code> to <code>//host/uri</code>. The
