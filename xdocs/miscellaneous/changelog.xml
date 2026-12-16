@@ -193,6 +193,12 @@
         result of a look up. (markt)
       </fix>
       <fix>
+        Reject a request with a 414 response if the URI is too long to be
+        compared to the URI mapping rules. Previously, such a request was
+        treated as if no rule matched it and was processed by the web server.
+        (markt)
+      </fix>
+      <fix>
         AJP: Reject a request if any string that would be sent to Tomcat, such
         as a request header value, is too long to be sent in an AJP message
         rather than sending only part of the string. (markt)
@@ -217,6 +223,12 @@
       <update>
         Update ASF logo (oak leaf). (rjung)
       </update>
+      <fix>
+        Clarify that a URL that is considered unsafe when
+        <code>RejectUnsafeURI</code> or <code>reject_unsafe</code> is enabled
+        is not forwarded to Tomcat but is not rejected with an error. It is
+        processed by the web server. (markt)
+      </fix>
       <fix>
         IIS: Correct the how-to which stated that the ISAPI redirector plugin
         rejects requests for <code>WEB-INF</code> and <code>META-INF</code>.

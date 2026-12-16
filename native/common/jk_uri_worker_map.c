@@ -1270,6 +1270,7 @@ const char *map_uri_to_worker_ext(jk_uri_worker_map_t *uw_map,
                                   const char *uri, const char *vhost,
                                   rule_extension_t **extensions,
                                   int *index, unsigned int *generation,
+                                  int *unmappable,
                                   jk_log_context_t *l)
 {
     unsigned int i;
@@ -1285,6 +1286,8 @@ const char *map_uri_to_worker_ext(jk_uri_worker_map_t *uw_map,
 
     JK_TRACE_ENTER(l);
 
+    if (unmappable)
+        *unmappable = JK_FALSE;
     if (!uw_map || !uri || !extensions) {
         JK_LOG_NULL_PARAMS(l);
         JK_TRACE_EXIT(l);
@@ -1335,6 +1338,8 @@ const char *map_uri_to_worker_ext(jk_uri_worker_map_t *uw_map,
                    "Host %s for URI %s is invalid and the URI will not be"
                    " mapped. It must be smaller than %d chars",
                    vhost, uri, JK_MAX_URI_LEN);
+            if (unmappable)
+                *unmappable = JK_TRUE;
             JK_TRACE_EXIT(l);
             return NULL;
         }
@@ -1352,6 +1357,11 @@ const char *map_uri_to_worker_ext(jk_uri_worker_map_t *uw_map,
             jk_log(l, JK_LOG_WARNING,
                    "URI %s is invalid. URI must be smaller than %d chars",
                    uri, remain);
+            /* The URI has not been compared to the rules so the caller must
+             * not treat it as a URI that no rule matches.
+             */
+            if (unmappable)
+                *unmappable = JK_TRUE;
             JK_TRACE_EXIT(l);
             return NULL;
         }

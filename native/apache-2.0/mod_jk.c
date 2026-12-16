@@ -2880,6 +2880,7 @@ static int jk_handler(request_rec * r)
                 rule_extension_t *e;
                 char *clean_uri;
                 int map_index;
+                int unmappable = JK_FALSE;
                 clean_uri = apr_pstrdup(r->pool, r->uri);
                 rc = jk_servlet_normalize(clean_uri, l);
                 if (rc != 0) {
@@ -2892,7 +2893,8 @@ static int jk_handler(request_rec * r)
                  */
                 map_index = uri_worker_map_acquire(xconf->uw_map);
                 worker_name = map_uri_to_worker_ext(xconf->uw_map, clean_uri,
-                                                    NULL, &e, NULL, NULL, l);
+                                                    NULL, &e, NULL, NULL,
+                                                    &unmappable, l);
                 if (worker_name) {
                     worker_name = apr_pstrdup(r->pool, worker_name);
                     rconf->rule_extensions = copy_rule_extensions(r->pool, e);
@@ -2900,6 +2902,13 @@ static int jk_handler(request_rec * r)
                     r->uri = clean_uri;
                 }
                 uri_worker_map_release(xconf->uw_map, map_index);
+                /* Do not process a URI that could not be compared to the
+                 * mapping rules as if no rule matched.
+                 */
+                if (unmappable) {
+                    JK_TRACE_EXIT(l);
+                    return HTTP_REQUEST_URI_TOO_LARGE;
+                }
             }
         }
         if (worker_name)
@@ -3982,12 +3991,14 @@ static int jk_translate(request_rec * r)
             }
             else {
                 rule_extension_t *e;
+                int unmappable = JK_FALSE;
                 /* Hold a reference to the map until the results of the look up
                  * have been copied.
                  */
                 int map_index = uri_worker_map_acquire(conf->uw_map);
                 worker = map_uri_to_worker_ext(conf->uw_map, clean_uri,
-                                               NULL, &e, NULL, NULL, l);
+                                               NULL, &e, NULL, NULL,
+                                               &unmappable, l);
                 if (worker) {
                     worker = apr_pstrdup(r->pool, worker);
                     rconf->rule_extensions = copy_rule_extensions(r->pool, e);
@@ -3995,6 +4006,13 @@ static int jk_translate(request_rec * r)
                     r->uri = clean_uri;
                 }
                 uri_worker_map_release(conf->uw_map, map_index);
+                /* Do not let httpd process a URI that could not be compared
+                 * to the mapping rules as if no rule matched.
+                 */
+                if (unmappable) {
+                    JK_TRACE_EXIT(l);
+                    return HTTP_REQUEST_URI_TOO_LARGE;
+                }
             }
 
             if (worker) {
@@ -4218,12 +4236,14 @@ static int jk_map_to_storage(request_rec * r)
             }
             else {
                 rule_extension_t *e;
+                int unmappable = JK_FALSE;
                 /* Hold a reference to the map until the results of the look up
                  * have been copied.
                  */
                 int map_index = uri_worker_map_acquire(conf->uw_map);
                 worker = map_uri_to_worker_ext(conf->uw_map, clean_uri,
-                                               NULL, &e, NULL, NULL, l);
+                                               NULL, &e, NULL, NULL,
+                                               &unmappable, l);
                 if (worker) {
                     worker = apr_pstrdup(r->pool, worker);
                     rconf->rule_extensions = copy_rule_extensions(r->pool, e);
@@ -4231,6 +4251,13 @@ static int jk_map_to_storage(request_rec * r)
                     r->uri = clean_uri;
                 }
                 uri_worker_map_release(conf->uw_map, map_index);
+                /* Do not let httpd process a URI that could not be compared
+                 * to the mapping rules as if no rule matched.
+                 */
+                if (unmappable) {
+                    JK_TRACE_EXIT(l);
+                    return HTTP_REQUEST_URI_TOO_LARGE;
+                }
             }
 
             if (worker) {

@@ -758,14 +758,18 @@ but it will allow to rewrite URIs with mod_rewrite before forwarding.
 </p>
 
 <p>
-JkOptions <b>RejectUnsafeURI</b> will block all
+JkOptions <b>RejectUnsafeURI</b> will prevent all
 URLs, which contain percent signs '%' or backslashes '\'
-after decoding.
+after decoding, from being forwarded to Tomcat.
 </p>
 <p>
 Most web apps do not use such URLs. Using the option RejectUnsafeURI, you
 can block several well known URL encoding attacks. By default, this option
 is not set.
+</p>
+<p>
+Note that such a URL is not mapped to a worker. It is not rejected with an
+error. It will be processed by Apache as if no <b>JkMount</b> matched it.
 </p>
 <p>
 You can also realise such a check with mod_rewrite, which is more powerful

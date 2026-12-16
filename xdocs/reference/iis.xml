@@ -201,11 +201,15 @@ and problematic are re-encoded.
 <attribute name="reject_unsafe" required="false"><p>
 A string value representing a boolean. If it is set to <b>true</b>,
 URLs still containing percent signs '%' or backslashes '\'
-after decoding will be rejected.
+after decoding will not be forwarded to Tomcat.
 </p>
 <p>
 Most web apps do not use such URLs. By enabling <b>reject_unsafe</b> you
 can block several well known URL encoding attacks.
+</p>
+<p>
+Note that such a URL is not mapped to a worker. It is not rejected with an
+error. It will be processed by IIS as if no URI mapping rule matched it.
 </p>
 <p>
 The default value is false.

@@ -228,10 +228,17 @@ int uri_worker_map_add(jk_uri_worker_map_t *uw_map,
                        const char *puri, const char *worker,
                        unsigned int source_type, jk_log_context_t *log_ctx);
 
+/* Map a URI to a worker. Returns the name of the worker or NULL if no rule
+ * matches the URI. If unmappable is not NULL, it is set to JK_TRUE if the URI
+ * could not be compared to the rules, for example because it is too long, and
+ * to JK_FALSE otherwise. A caller must not treat such a URI as a URI that no
+ * rule matches.
+ */
 const char *map_uri_to_worker_ext(jk_uri_worker_map_t *uw_map,
                                   const char *uri, const char *vhost,
                                   rule_extension_t **extensions,
                                   int *index, unsigned int *generation,
+                                  int *unmappable,
                                   jk_log_context_t *log_ctx);
 
 /* Get the extensions for the rule at the given index in the map with the

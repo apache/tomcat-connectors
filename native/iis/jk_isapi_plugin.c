@@ -1762,6 +1762,7 @@ static DWORD handle_notify_event(PHTTP_FILTER_CONTEXT pfc,
     rule_extension_t *extensions;
     int worker_index = -1;
     unsigned int worker_generation = 0;
+    int unmappable = JK_FALSE;
     int map_index = -1;
     int port = 0;
     jk_pool_atom_t pbuf[HUGE_POOL_SIZE];
@@ -1892,7 +1893,15 @@ static DWORD handle_notify_event(PHTTP_FILTER_CONTEXT pfc,
     map_index = uri_worker_map_acquire(uw_map);
     worker = map_uri_to_worker_ext(uw_map, cleanuri, host,
                                    &extensions, &worker_index,
-                                   &worker_generation, l);
+                                   &worker_generation, &unmappable, l);
+    /* Do not let IIS process a URI that could not be compared to the mapping
+     * rules as if no rule matched.
+     */
+    if (unmappable) {
+        write_error_response(pfc, 414);
+        rv = SF_STATUS_REQ_FINISHED;
+        goto cleanup;
+    }
     /*
      * Check if somebody is feading us with his own TOMCAT data headers.
      * We reject such postings !
@@ -3253,7 +3262,8 @@ static rule_extension_t *remap_extensions(jk_ws_service_t *s,
                 host = jk_pool_strcatv(s->pool, "/", s->server_name, NULL);
             }
         }
-        worker = map_uri_to_worker_ext(uw_map, uri, host, &e, NULL, NULL, l);
+        worker = map_uri_to_worker_ext(uw_map, uri, host, &e, NULL, NULL, NULL,
+                                       l);
     }
     if (worker == NULL || worker_name == NULL || strcmp(worker, worker_name)) {
         e = NULL;
