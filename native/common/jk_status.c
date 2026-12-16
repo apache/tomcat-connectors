@@ -5283,6 +5283,12 @@ static int JK_METHOD service(jk_endpoint_t *e,
     else if (mime == JK_STATUS_MIME_XML) {
         jk_print_xml_close_elt(s, l, w, 0, "status");
     }
+    if (s->done) {
+        /* Done with response. This writes the terminator if the web server
+         * is using a chunked response body.
+         */
+        s->done(s);
+    }
     JK_TRACE_EXIT(l);
     return JK_TRUE;
 }

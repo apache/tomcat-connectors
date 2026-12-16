@@ -169,6 +169,13 @@
         load balancer. (markt)
       </fix>
       <fix>
+        Status: Signal the end of the response to the web server once the status
+        worker has written it. The ISAPI redirector did not terminate the
+        response from the status worker when
+        <code>enable_chunked_encoding</code> was enabled so clients waited for
+        the remainder of the response until they timed out. (markt)
+      </fix>
+      <fix>
         Do not free the previous set of URI mapping rules as soon as the rules
         are reloaded from the mount file since requests that are in progress
         may still be using them. The previous set of rules is now retained until
