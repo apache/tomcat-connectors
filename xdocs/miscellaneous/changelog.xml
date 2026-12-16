@@ -106,6 +106,12 @@
         Do not write a response body, including the terminator for a chunked
         response body, if the request used the HEAD method. (markt)
       </fix>
+      <fix>
+        Skip any line in the request headers provided by IIS that is not a
+        valid header, such as a continuation line, rather than reading beyond
+        the end of that line or beyond the end of the headers. Only pass the
+        headers that were found to Tomcat. (markt)
+      </fix>
       <update>
         The syntax for URI mapping rules that are specific to a virtual host
         has changed from <code>/host/uri</code> to <code>//host/uri</code>. The

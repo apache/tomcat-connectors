@@ -3573,6 +3573,32 @@ static int init_ws_service(isapi_private_data_t * private_data,
 
         for (i = 0, tmp = headers_buf; *tmp && i < cnt;) {
             int real_header = JK_TRUE;
+            char *name_end = tmp;
+
+            /* Every header line must start with a name that is followed by
+             * ':'. Skip any line that does not, such as a continuation line,
+             * rather than using whatever follows that line as the header.
+             */
+            while (*name_end && ':' != *name_end &&
+                   '\r' != *name_end && '\n' != *name_end) {
+                name_end++;
+            }
+            if (':' != *name_end || name_end == tmp ||
+                ' ' == *tmp || '\t' == *tmp) {
+                if (JK_IS_DEBUG_LEVEL(l)) {
+                    jk_log(l, JK_LOG_DEBUG,
+                           "Skipping request header line that is not a valid header");
+                }
+                /* Move to the start of the next line */
+                while (*tmp && *tmp != '\n' && *tmp != '\r') {
+                    tmp++;
+                }
+                while (*tmp == '\n' || *tmp == '\r') {
+                    tmp++;
+                }
+                cnt--;
+                continue;
+            }
 
 #ifdef USE_CGI_HEADERS
             /* Skip the HTTP_ prefix to the beginning of the header name */
@@ -3649,7 +3675,10 @@ static int init_ws_service(isapi_private_data_t * private_data,
             while (*tmp && *tmp != '\n' && *tmp != '\r') {
                 tmp++;
             }
-            *tmp++ = '\0';
+            /* Do not move past the end of the headers */
+            if (*tmp) {
+                *tmp++ = '\0';
+            }
             /* skip CR LF */
             while (*tmp == '\n' || *tmp == '\r') {
                 tmp++;
@@ -3663,6 +3692,11 @@ static int init_ws_service(isapi_private_data_t * private_data,
                 i++;
             }
         }
+        /* The number of lines is only the upper limit for the number of
+         * headers. Use the number of headers that were found.
+         */
+        cnt = i;
+
         /* Add a content-length = 0 header if needed.
          * Ajp13 assumes an absent content-length header means an unknown,
          * but non-zero length body.
