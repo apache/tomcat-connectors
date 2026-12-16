@@ -112,6 +112,11 @@ struct uri_worker_record
     /* Name of worker mapped */
     const char *worker_name;
 
+    /* Virtual host the rule applies to, or NULL if the rule is not
+     * specific to a virtual host
+     */
+    const char *host;
+
     /* Base context */
     const char *context;
 

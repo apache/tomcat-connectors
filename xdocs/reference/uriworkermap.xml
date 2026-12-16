@@ -332,11 +332,12 @@ per mount. See their descriptions in the
 When using the ISAPI redirector for Microsoft IIS you can restrict
 individual rules to special virtual hosts
 by prefixing the URI pattern with the virtual host information.
-The rules is that the url must be prefixed with the host name.
+The rule is that the URI pattern must be prefixed with <code>//</code>
+and the host name.
 <source># Use www.foo.org as virtual host
-/www.foo.org/myapp/*=myworker
+//www.foo.org/myapp/*=myworker
 # Use www.bar.org as virtual host
-/www.bar.org/myapp/*=myworker
+//www.bar.org/myapp/*=myworker
 # Normal mapping
 /mysecondapp/*=myworker
 </source>
@@ -348,9 +349,42 @@ the exclusion rule must be used
 <source># Make sure the myapp is accessible by all virtual hosts
 /myapp/*=myworker
 # Disable mapping myapp for www.foo.org virtual host
-!/www.foo.org/myapp/*=myworker
+!//www.foo.org/myapp/*=myworker
 </source>
 </p>
+<p>
+The host name is the name provided by IIS for the request and is not case
+sensitive. It may contain the wild card characters '*' and '?'. If the request
+was not received on port 80 or port 443, the host name must be followed by a
+colon and the port, for example <code>//www.foo.org:8080/myapp/*</code>. The
+rules for a virtual host are only ever compared to requests for that virtual
+host and take precedence over the rules that apply to all virtual hosts.
+</p>
+<p>
+If more than one rule for a virtual host matches a request, the rule with the
+most specific URI pattern is used, as for normal rules. If those rules have the
+same URI pattern, a rule with a host name that does not contain wild card
+characters takes precedence over one that does and then a rule with a longer
+host name takes precedence over one with a shorter host name.
+<source># Used for admin.foo.org
+//admin.foo.org/myapp/*=adminworker
+# Used for all other hosts in foo.org
+//*.foo.org/myapp/*=myworker
+</source>
+</p>
+<p>
+Unless the IIS site bindings restrict the host names that the site accepts, the
+host name is taken from the request and is therefore under the control of the
+client.
+</p>
+<warn>
+Prior to version 1.2.51, the URI pattern was prefixed with a single
+<code>/</code> and the host name, for example
+<code>/www.foo.org/myapp/*</code>. Rules that use that syntax are no longer
+specific to a virtual host. They are treated as normal rules, which will not
+match the requests they were intended for. <b>This includes exclusion
+rules.</b> Any such rules must be updated to the new syntax when upgrading.
+</warn>
 </subsection>
 
 <subsection name="mod_jk for Apache HTTP Server">

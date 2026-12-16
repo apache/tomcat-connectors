@@ -127,6 +127,12 @@ static int worker_count_context_uri_tokens(const char * context)
     return count;
 }
 
+/* A host that contains wild cards is less specific than one that does not. */
+static int worker_host_has_wildchar(const char *host)
+{
+    return strchr(host, '*') || strchr(host, '?');
+}
+
 static int worker_compare(const void *elem1, const void *elem2)
 {
     uri_worker_record_t *e1 = *(uri_worker_record_t **)elem1;
@@ -145,6 +151,32 @@ static int worker_compare(const void *elem1, const void *elem2)
      */
     if(e2->context_len != e1->context_len)
         return ((int)e2->context_len - (int)e1->context_len);
+
+    /* Rules for virtual hosts are placed before rules that are not specific
+     * to a virtual host. The two are always matched separately so this has
+     * no effect on the result of a look up but the ordering must be
+     * consistent for all combinations of rules.
+     */
+    if ((e1->host != NULL) != (e2->host != NULL))
+        return (e1->host ? -1 : 1);
+
+    /* Rules for virtual hosts with the same context are ordered by host,
+     * most specific first, so that the result does not depend on the order
+     * in which the rules were defined. A host without wild cards is more
+     * specific than a host with wild cards and then a longer host is more
+     * specific than a shorter host.
+     */
+    if (e1->host && e2->host) {
+        int e1_wildchar = worker_host_has_wildchar(e1->host);
+        int e2_wildchar = worker_host_has_wildchar(e2->host);
+        size_t e1_host_len = strlen(e1->host);
+        size_t e2_host_len = strlen(e2->host);
+
+        if (e1_wildchar != e2_wildchar)
+            return (e1_wildchar - e2_wildchar);
+        if (e2_host_len != e1_host_len)
+            return ((int)e2_host_len - (int)e1_host_len);
+    }
 
     return ((int)e2->source_type - (int)e1->source_type);
 }
@@ -189,10 +221,11 @@ static void uri_worker_map_dump(jk_uri_worker_map_t *uw_map,
                 uri_worker_record_t *uwr = uw_map->maps[k][j];
                 if (uwr && JK_IS_DEBUG_LEVEL(l)) {
                     jk_log(l, JK_LOG_DEBUG, "%s (%d) map #%d: uri=%s worker=%s "
-                           "context=%s source=%s type=%s len=%d",
+                           "host=%s context=%s source=%s type=%s len=%d",
                            i ? "NEXT" : "THIS", i, j,
                            STRNULL_FOR_NULL(uwr->uri),
                            STRNULL_FOR_NULL(uwr->worker_name),
+                           STRNULL_FOR_NULL(uwr->host),
                            STRNULL_FOR_NULL(uwr->context),
                            STRNULL_FOR_NULL(uri_worker_map_get_source(uwr)),
                            STRNULL_FOR_NULL(uri_worker_map_get_match(uwr, buf)),
@@ -878,14 +911,46 @@ int uri_worker_map_add(jk_uri_worker_map_t *uw_map,
 
     if (*uri == '/') {
         char *w = jk_pool_strdup(p, worker);
+        const char *context = uri;
+        char *host = NULL;
+
+        if (uri[1] == '/') {
+            /* Something like
+             * //www.example.org/context/ *
+             * The rule only applies to the given virtual host. The host
+             * is held separately from the context so that neither can be
+             * matched by the other.
+             */
+            size_t host_len;
+            context = strchr(uri + 2, '/');
+            if (!context || context == uri + 2) {
+                jk_log(l, JK_LOG_ERROR,
+                       "invalid virtual host rule '%s': must be of the form "
+                       "'//host/uri'",
+                       uri);
+                JK_TRACE_EXIT(l);
+                return JK_FALSE;
+            }
+            host_len = context - (uri + 2);
+            host = jk_pool_alloc(p, host_len + 1);
+            if (!host || !w) {
+                jk_log(l, JK_LOG_ERROR,
+                       "can't alloc host/worker strings");
+                JK_TRACE_EXIT(l);
+                return JK_FALSE;
+            }
+            memcpy(host, uri + 2, host_len);
+            host[host_len] = '\0';
+        }
         parse_rule_extensions(w, &uwr->extensions, l);
         uwr->source_type = source_type;
         uwr->worker_name = w;
         uwr->uri = uri;
-        uwr->context = uri;
+        uwr->host = host;
+        uwr->context = context;
         uwr->context_len = strlen(uwr->context);
-        if (strchr(uri, '*') ||
-            strchr(uri, '?')) {
+        if (strchr(context, '*') ||
+            strchr(context, '?')) {
             /* Something like
              * /context/ * /user/ *
              * /context/ *.suffix
@@ -894,7 +959,7 @@ int uri_worker_map_add(jk_uri_worker_map_t *uw_map,
             if (JK_IS_DEBUG_LEVEL(l))
                 jk_log(l, JK_LOG_DEBUG,
                        "wildchar rule '%s=%s' source '%s' was added",
-                       uwr->context, uwr->worker_name,
+                       uwr->uri, uwr->worker_name,
                        uri_worker_map_get_source(uwr));
 
         }
@@ -904,7 +969,7 @@ int uri_worker_map_add(jk_uri_worker_map_t *uw_map,
             if (JK_IS_DEBUG_LEVEL(l))
                 jk_log(l, JK_LOG_DEBUG,
                        "exact rule '%s=%s' source '%s' was added",
-                       uwr->context, uwr->worker_name,
+                       uwr->uri, uwr->worker_name,
                        uri_worker_map_get_source(uwr));
         }
     }
@@ -1043,12 +1108,28 @@ void uri_worker_map_release(jk_uri_worker_map_t *uw_map, int index)
     JK_LEAVE_CS(&uw_map->cs);
 }
 
+/* Rules for a virtual host and rules that are not specific to a virtual host
+ * are always matched separately. If host is NULL, only the rules that are
+ * not specific to a virtual host are candidates. Otherwise, only the rules
+ * for that virtual host are candidates. Host names are not case sensitive.
+ */
+static int is_rule_for_host(const uri_worker_record_t *uwr, const char *host)
+{
+    if (!uwr->host) {
+        return host == NULL;
+    }
+    if (!host) {
+        return JK_FALSE;
+    }
+    return jk_wildchar_match(host, uwr->host, 1) == 0;
+}
+
 /* The index is the index of the map to use. It must have been obtained from
  * uri_worker_map_acquire() so that a single, valid map is used for the
  * whole lookup even if the maps are reloaded while it is in progress.
  */
 static int find_match(jk_uri_worker_map_t *uw_map,
-                      int index,
+                      int index, const char *host,
                       const char *url, jk_log_context_t *l)
 {
     unsigned int i;
@@ -1063,10 +1144,13 @@ static int find_match(jk_uri_worker_map_t *uw_map,
             (uwr->match_type & MATCH_TYPE_NO_MATCH))
             continue;
 
+        if (!is_rule_for_host(uwr, host))
+            continue;
+
         if (JK_IS_DEBUG_LEVEL(l))
             jk_log(l, JK_LOG_DEBUG, "Attempting to map context URI '%s=%s' "
                    "source '%s'",
-                   uwr->context, uwr->worker_name,
+                   uwr->uri, uwr->worker_name,
                    uri_worker_map_get_source(uwr));
 
         if (uwr->match_type & MATCH_TYPE_WILDCHAR_PATH) {
@@ -1075,7 +1159,7 @@ static int find_match(jk_uri_worker_map_t *uw_map,
                     if (JK_IS_DEBUG_LEVEL(l))
                         jk_log(l, JK_LOG_DEBUG,
                                "Found a wildchar match '%s=%s'",
-                               uwr->context, uwr->worker_name);
+                               uwr->uri, uwr->worker_name);
                     JK_TRACE_EXIT(l);
                     return i;
              }
@@ -1085,7 +1169,7 @@ static int find_match(jk_uri_worker_map_t *uw_map,
                 if (JK_IS_DEBUG_LEVEL(l))
                     jk_log(l, JK_LOG_DEBUG,
                            "Found an exact match '%s=%s'",
-                           uwr->context, uwr->worker_name);
+                           uwr->uri, uwr->worker_name);
                 JK_TRACE_EXIT(l);
                 return i;
             }
@@ -1097,7 +1181,7 @@ static int find_match(jk_uri_worker_map_t *uw_map,
 }
 
 static int is_nomatch(jk_uri_worker_map_t *uw_map,
-                      int index,
+                      int index, const char *host,
                       const char *uri, int match,
                       jk_log_context_t *l)
 {
@@ -1117,13 +1201,15 @@ static int is_nomatch(jk_uri_worker_map_t *uw_map,
         if (strcmp(uwr->worker_name, worker) &&
             strcmp(uwr->worker_name, "*"))
             continue;
+        if (!is_rule_for_host(uwr, host))
+            continue;
         if (uwr->match_type & MATCH_TYPE_WILDCHAR_PATH) {
             /* Map is already sorted by context_len */
             if (jk_wildchar_match(uri, uwr->context, 0) == 0) {
                     if (JK_IS_DEBUG_LEVEL(l))
                         jk_log(l, JK_LOG_DEBUG,
                                "Found a wildchar no match '%s=%s' source '%s'",
-                               uwr->context, uwr->worker_name,
+                               uwr->uri, uwr->worker_name,
                                uri_worker_map_get_source(uwr));
                     JK_TRACE_EXIT(l);
                     return JK_TRUE;
@@ -1134,7 +1220,7 @@ static int is_nomatch(jk_uri_worker_map_t *uw_map,
                 if (JK_IS_DEBUG_LEVEL(l))
                     jk_log(l, JK_LOG_DEBUG,
                            "Found an exact no match '%s=%s' source '%s'",
-                           uwr->context, uwr->worker_name,
+                           uwr->uri, uwr->worker_name,
                                uri_worker_map_get_source(uwr));
                 JK_TRACE_EXIT(l);
                 return JK_TRUE;
@@ -1153,7 +1239,7 @@ const char *map_uri_to_worker_ext(jk_uri_worker_map_t *uw_map,
                                   jk_log_context_t *l)
 {
     unsigned int i;
-    unsigned int vhost_len;
+    const char *host = NULL;
     int reject_unsafe;
     size_t uri_len;
     size_t remain;
@@ -1198,42 +1284,24 @@ const char *map_uri_to_worker_ext(jk_uri_worker_map_t *uw_map,
         }
     }
     reject_unsafe = uw_map->reject_unsafe;
-    vhost_len = 0;
     /*
-     * In case we got a vhost, we prepend a slash
-     * and the vhost to the url in order to enable
-     * vhost mapping rules especially for IIS.
+     * In case we got a vhost, it is used to select the mapping rules that
+     * are specific to that vhost (IIS only). The vhost is never combined
+     * with the uri since the vhost is provided by the client and must not
+     * be able to match any part of a rule that is not specific to a vhost.
+     * A leading '/' is permitted for compatibility.
      */
     if (vhost) {
-        int off = 0;
-        /* Add leading '/' if necessary */
-        if (vhost[0] != '/') {
-            url[0] = '/';
-            off = 1;
-        }
-        /* Size including leading slash. */
-        vhost_len = (unsigned int)strlen(vhost);
-        if (vhost_len + off >= JK_MAX_URI_LEN) {
-            vhost_len = 0;
-            jk_log(l, JK_LOG_WARNING,
-                   "Host prefix %s for URI %s is invalid and will be ignored."
-                   " It must be smaller than %d chars",
-                   vhost, JK_MAX_URI_LEN - off);
-        }
-        else {
-            memcpy(&url[off], vhost, vhost_len + 1);
-            if (JK_IS_DEBUG_LEVEL(l)) {
-                jk_log(l, JK_LOG_DEBUG,
-                       "Prefixing mapping uri with vhost '%s'", vhost);
-            }
-        }
-        vhost_len += off;
+        if (*vhost == '/')
+            vhost++;
+        if (*vhost)
+            host = vhost;
     }
     /* Make the copy of the provided uri, check length
      * and look for potentially unsafe constructs
      */
     uri_len = strlen(uri);
-    remain = JK_MAX_URI_LEN - vhost_len;
+    remain = JK_MAX_URI_LEN;
     for (i = 0; i < uri_len; i++) {
         if (i == remain) {
             jk_log(l, JK_LOG_WARNING,
@@ -1242,7 +1310,7 @@ const char *map_uri_to_worker_ext(jk_uri_worker_map_t *uw_map,
             JK_TRACE_EXIT(l);
             return NULL;
         }
-        url[i + vhost_len] = uri[i];
+        url[i] = uri[i];
         if (reject_unsafe && (uri[i] == '%' || uri[i] == '\\')) {
             jk_log(l, JK_LOG_INFO,
                    "Potentially unsafe request url '%s' rejected", uri);
@@ -1250,7 +1318,7 @@ const char *map_uri_to_worker_ext(jk_uri_worker_map_t *uw_map,
             return NULL;
         }
     }
-    url[i + vhost_len] = '\0';
+    url[i] = '\0';
 
     /* Use the same map for the whole lookup. The maps may be reloaded while
      * the lookup is in progress.
@@ -1258,22 +1326,27 @@ const char *map_uri_to_worker_ext(jk_uri_worker_map_t *uw_map,
     map_index = uri_worker_map_acquire(uw_map);
 
     if (JK_IS_DEBUG_LEVEL(l))
-        jk_log(l, JK_LOG_DEBUG, "Attempting to map URI '%s' from %d maps",
-               url, uw_map->size[map_index]);
-    rv = find_match(uw_map, map_index, url, l);
-    /* If this doesn't find a match, try without the vhost. */
-    if (rv < 0 && vhost_len) {
-        rv = find_match(uw_map, map_index, &url[vhost_len], l);
+        jk_log(l, JK_LOG_DEBUG,
+               "Attempting to map URI '%s' for vhost '%s' from %d maps",
+               url, STRNULL_FOR_NULL(host), uw_map->size[map_index]);
+    /* The rules for the vhost take precedence. */
+    if (host) {
+        rv = find_match(uw_map, map_index, host, url, l);
+    }
+    /* If this doesn't find a match, try the rules for all vhosts. */
+    if (rv < 0) {
+        rv = find_match(uw_map, map_index, NULL, url, l);
     }
 
     /* In case we found a match, check for the unmounts. */
     if (rv >= 0 && uw_map->nosize[map_index]) {
-        int rc;
-        /* Again first including vhost. */
-        rc = is_nomatch(uw_map, map_index, url, rv, l);
-        /* If no unmount was found, try without vhost. */
-        if (!rc && vhost_len)
-            rc = is_nomatch(uw_map, map_index, &url[vhost_len], rv, l);
+        int rc = JK_FALSE;
+        /* Again first the unmounts for the vhost. */
+        if (host)
+            rc = is_nomatch(uw_map, map_index, host, url, rv, l);
+        /* If no unmount was found, try the unmounts for all vhosts. */
+        if (!rc)
+            rc = is_nomatch(uw_map, map_index, NULL, url, rv, l);
         if (rc) {
             if (JK_IS_DEBUG_LEVEL(l)) {
                 jk_log(l, JK_LOG_DEBUG,
