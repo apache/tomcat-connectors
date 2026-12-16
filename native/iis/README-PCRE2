@@ -28,8 +28,8 @@ Example for a regular expression rule:
 ~/([^/]+)/([^/]+)/=/myapp/$2/$1
 
 
-Adding and maintaining PCRE2 in the sources
--------------------------------------------
+For maintainers: Adding and maintaining PCRE2 in the sources
+------------------------------------------------------------
 
 The sub directory "pcre2" contains the extracted contents of the
 original PCRE2 source download in zip form.

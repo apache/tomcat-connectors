@@ -18,36 +18,24 @@ PROJECT = isapi_redirect
 
 TARGET = DLL
 
-# "pcre2" or outdated "pcre"
-PCRE = pcre2
-
 !include <..\common\NMAKEmakefile.inc>
 
 !IF !DEFINED(SRCDIR) || "$(SRCDIR)" == ""
 SRCDIR = ..\common
 !ENDIF
 
-PCREDIR = $(PCRE)
+PCREDIR = pcre2
 
-INCLUDES = -I$(SRCDIR)
-!IF "$(PCRE)" == "pcre"
-INCLUDES = $(INCLUDES) -I$(PCREDIR)
-!ELSEIF "$(PCRE)" == "pcre2"
-INCLUDES = $(INCLUDES) -I$(PCREDIR)\src
-!ENDIF
+INCLUDES = -I$(SRCDIR) -I$(PCREDIR)\src
 
 LIBS = $(LIBS) user32.lib mswsock.lib strsafe.lib Ole32.lib
 
 CFLAGS = $(CFLAGS) -DHAVE_CONFIG_H -DJK_ISAPI -DISAPI_EXPORTS
-!IF "$(PCRE)" == "pcre"
-CFLAGS = $(CFLAGS) -DPCRE_STATIC
-!ELSEIF "$(PCRE)" == "pcre2"
 CFLAGS = $(CFLAGS) -DPCRE2_STATIC -DPCRE2_CODE_UNIT_WIDTH=8 -DHAVE_PCRE2
-!ENDIF
 
 RCFLAGS = $(RCFLAGS) /d JK_ISAPI
 
-PCRELIB  = $(PCREDIR)\$(WORKDIR_LIB)\$(PCRE).lib
+PCRELIB  = $(PCREDIR)\$(WORKDIR_LIB)\pcre2.lib
 
 OBJECTS = \
 	$(CMN_OBJECTS) \
@@ -62,7 +50,7 @@ $(WORKDIR) :
 	@$(MAKEWORKDIR)
 
 libpcre:
-	@cd .\$(PCRE)
+	@cd .\$(PCREDIR)
 	@$(MAKE) -f Makefile.vc WINVER=$(WINVER) CPU=$(CPU)
 	@cd ..
 
@@ -81,7 +69,7 @@ $(BUILDBIN): $(OBJECTS) $(BUILDRES)
 		$(MT) -nologo -manifest $(BUILDMFT) -outputresource:$(BUILDBIN);2
 
 clean:
-	@cd .\$(PCRE)
+	@cd .\$(PCREDIR)
 	@$(MAKE) -f Makefile.vc clean
 	@cd ..
 	@-$(CLEANTARGET) 2>NUL

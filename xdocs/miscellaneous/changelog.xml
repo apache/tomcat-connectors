@@ -117,10 +117,7 @@
         specific to a virtual host and must be updated. (markt)
       </update>
       <update>
-        Add PCRE2 support. (rjung)
-      </update>
-      <update>
-        Switch build default from PCRE (outdated) to PCRE2. (rjung)
+        Replace PCRE with PCRE2. (rjung)
       </update>
       <update>
         Improve makefile and sync it with Tomcat native. (rjung)

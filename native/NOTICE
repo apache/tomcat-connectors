@@ -9,4 +9,4 @@ Caldera International Inc.
 
 The ISAPI Redirector component of this software uses and bundles
 the PCRE library which is under a BSD license. For copyright notices
-and license details see the file iis/pcre/LICENCE.
+and license details see the file iis/pcre/LICENCE.md.
