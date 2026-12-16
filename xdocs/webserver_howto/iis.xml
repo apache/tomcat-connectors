@@ -472,15 +472,22 @@ that content. You should thus make sure to protect this content at the IIS level
 if needed, by using the corresponding IIS management console functions. 
 </p>
 <p>
-In particular, each servlet application (context) has a special directory named
-WEB-INF, which contains sensitive configuration data and Java classes, and which
-should always be kept hidden from web users.  Using the IIS management console
-it is possible to protect the WEB-INF directory from user access, but
-considering that this is a general requirement, and considering that it is easy
-to forget to implement this protection at the IIS level, the ISAPI redirector
-plugin does it automatically for you, and it will reject any request which
-contains WEB-INF in its URL path. It will also reject any request which contains
-META-INF in its URL path.
+In particular, each servlet application (context) has special directories named
+WEB-INF and META-INF, which contain sensitive configuration data and Java
+classes, and which must always be kept hidden from web users. Tomcat rejects
+requests for the content of these directories but IIS does not. Since version
+1.2.44 the ISAPI redirector plugin does not reject these requests either. If IIS
+is able to access the content of your Tomcat context directly, you
+<b>must</b> use the IIS management console to prevent access to the WEB-INF and
+META-INF directories.
+</p>
+<p>
+Note that the URI patterns in uriworkermap.properties are case sensitive on all
+platforms, including Windows, whereas IIS usually serves files from a file
+system that is not case sensitive. A request that differs from a URI pattern
+only by case will therefore not be redirected to Tomcat and will be processed by
+IIS. Do not rely on the URI patterns to protect content that IIS is able to
+access directly.
 </p>
 </subsection>
 

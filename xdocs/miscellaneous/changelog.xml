@@ -182,6 +182,14 @@
       <update>
         Update ASF logo (oak leaf). (rjung)
       </update>
+      <fix>
+        IIS: Correct the how-to which stated that the ISAPI redirector plugin
+        rejects requests for <code>WEB-INF</code> and <code>META-INF</code>.
+        That check was removed in 1.2.44. IIS must be configured to protect
+        these directories if it is able to access the content of a web
+        application directly. Add a note that URI patterns are case sensitive
+        on Windows. (markt)
+      </fix>
     </changelog>
   </subsection>
 </section>
