@@ -102,6 +102,10 @@
         rewrite, and the rule extensions are only used if the request is still
         mapped to the same worker. (markt)
       </fix>
+      <fix>
+        Do not write a response body, including the terminator for a chunked
+        response body, if the request used the HEAD method. (markt)
+      </fix>
       <update>
         The syntax for URI mapping rules that are specific to a virtual host
         has changed from <code>/host/uri</code> to <code>//host/uri</code>. The

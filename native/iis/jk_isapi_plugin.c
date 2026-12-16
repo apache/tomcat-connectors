@@ -1275,6 +1275,12 @@ static int JK_METHOD iis_write(jk_ws_service_t *s, const void *b, unsigned int l
         start_response(s, 200, NULL, NULL, NULL, 0);
     }
 
+    /* The response to a HEAD request must not include a body */
+    if (s->method && !strcmp(s->method, "HEAD")) {
+        JK_TRACE_EXIT(log_ctx);
+        return JK_TRUE;
+    }
+
     if (p->chunk_content == JK_FALSE) {
         if (isapi_write_client(p, buf, l, log_ctx) == JK_FALSE) {
             JK_TRACE_EXIT(log_ctx);
@@ -1381,6 +1387,14 @@ static int JK_METHOD iis_done(jk_ws_service_t *s)
     }
     p = s->ws_private;
     if (p->chunk_content == JK_FALSE) {
+        JK_TRACE_EXIT(l);
+        return JK_TRUE;
+    }
+
+    /* The response to a HEAD request must not include a body. That includes
+     * the terminator for a chunked body.
+     */
+    if (s->method && !strcmp(s->method, "HEAD")) {
         JK_TRACE_EXIT(l);
         return JK_TRUE;
     }
