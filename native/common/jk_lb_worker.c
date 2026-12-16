@@ -931,6 +931,23 @@ static int find_best_byvalue(jk_ws_service_t *s,
     return candidate;
 }
 
+/* Copy the route for the request. The source is updated in place if the
+ * configuration is changed via the status worker so the copy ensures the route
+ * is not modified while the request is being processed. The fixed size copy
+ * ensures the result is always terminated. If the copy cannot be made, the
+ * source is used.
+ */
+static const char *copy_route(jk_ws_service_t *s, const shm_str route)
+{
+    char *rc = jk_pool_alloc(s->pool, JK_SHM_STR_SIZ);
+    if (!rc) {
+        return route;
+    }
+    memcpy(rc, route, JK_SHM_STR_SIZ);
+    rc[JK_SHM_STR_SIZ - 1] = '\0';
+    return rc;
+}
+
 static int find_bysession_route(jk_ws_service_t *s,
                                 lb_worker_t *p,
                                 const char *session_route,
@@ -949,16 +966,16 @@ static int find_bysession_route(jk_ws_service_t *s,
         s->sticky = JK_TRUE;
     }
     if (candidate >= 0) {
-        lb_sub_worker_t wr = p->lb_workers[candidate];
+        lb_sub_worker_t *wr = &(p->lb_workers[candidate]);
         int activation;
         if (uses_domain)
-            s->route = wr.domain;
+            s->route = copy_route(s, wr->domain);
         activation = s->extension.activation ?
                      s->extension.activation[candidate] :
                      JK_LB_ACTIVATION_UNSET;
         if (activation == JK_LB_ACTIVATION_UNSET)
-            activation = wr.activation;
-        if (!JK_WORKER_USABLE_STICKY(states[wr.i], activation)) {
+            activation = wr->activation;
+        if (!JK_WORKER_USABLE_STICKY(states[wr->i], activation)) {
             /* We have a worker that is error state or stopped.
              * If it has a redirection set use that redirection worker.
              * This enables to safely remove the member from the
@@ -968,27 +985,27 @@ static int find_bysession_route(jk_ws_service_t *s,
             s->sticky = JK_FALSE;
             if (p->sticky_session_force)
                 candidate = -1;
-            else if (*wr.redirect) {
-                candidate = find_by_session(s, p, wr.redirect, l);
+            else if (*wr->redirect) {
+                candidate = find_by_session(s, p, wr->redirect, l);
                 s->route = NULL;
             }
-            else if (*wr.domain && !uses_domain) {
-                candidate = find_best_bydomain(s, p, wr.domain, states, l);
+            else if (*wr->domain && !uses_domain) {
+                candidate = find_best_bydomain(s, p, wr->domain, states, l);
                 if (candidate >= 0) {
-                    s->route = wr.domain;
+                    s->route = copy_route(s, wr->domain);
                 }
                 else {
                     s->route = NULL;
                 }
             }
             if (candidate >= 0) {
-                wr = p->lb_workers[candidate];
+                wr = &(p->lb_workers[candidate]);
                 activation = s->extension.activation ?
                              s->extension.activation[candidate] :
                              JK_LB_ACTIVATION_UNSET;
                 if (activation == JK_LB_ACTIVATION_UNSET)
-                    activation = wr.activation;
-                if (!JK_WORKER_USABLE_STICKY(states[wr.i], activation))
+                    activation = wr->activation;
+                if (!JK_WORKER_USABLE_STICKY(states[wr->i], activation))
                     candidate = -1;
             }
         }
@@ -1319,7 +1336,7 @@ static int JK_METHOD service(jk_endpoint_t *e,
             if (activation == JK_LB_ACTIVATION_UNSET)
                 activation = rec->activation;
             if (!s->route)
-                s->route = rec->route;
+                s->route = copy_route(s, rec->route);
             s->activation = jk_lb_get_activation_direct(activation, l);
             prec = rec;
 

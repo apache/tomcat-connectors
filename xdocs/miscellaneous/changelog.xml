@@ -133,6 +133,11 @@
       <fix>
         Better length checks when processing response header values. (markt)
       </fix>
+      <fix>
+        Correct the route sent to the back end by a load balancer worker when
+        the domain is used as the session route. The route was read from memory
+        that was no longer valid. (markt)
+      </fix>
     </changelog>
   </subsection>
   <subsection name="Docs">
