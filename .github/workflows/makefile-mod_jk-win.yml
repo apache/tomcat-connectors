@@ -33,7 +33,7 @@ jobs:
       shell: bash
       run: |
             curl -L -o httpd.zip https://www.apachelounge.com/download/VS18/binaries/httpd-${APACHE_VERSION}-${{ matrix.httpd_arch }}-VS18.zip
-            7z x httpd.zip -y -o ApacheLounge
+            7z x httpd.zip -y -oApacheLounge
             echo "APACHE2_HOME_BASH=`pwd`/ApacheLounge/Apache24" >> "$GITHUB_ENV"
     - name: Build using Nmake
       shell: cmd
