@@ -81,6 +81,12 @@ jobs:
         sudo apt-get update
         sudo apt-get install apache2-dev
         cd native
+        echo "libtool --version:"
+        libtool --version
+        echo "installed packages:"
+        dpkg -l | sort
+        echo "apt search libtool:"
+        apt search libtool
         sh buildconf.sh
         ./configure --with-apxs=/usr/bin/apxs2
         make
