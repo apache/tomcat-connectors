@@ -19,14 +19,13 @@
 # Make sure to set your path so that we can find
 # the following binaries:
 # cd, mkdir, cp, rm, find
-# svn or git
+# git
 # ant
 # libtoolize, aclocal, autoheader, automake, autoconf
 # tar, zip, gzip
 # gpg
 # And any one of: w3m, elinks, links (links2)
 
-SVN_REPOS="http://svn.apache.org/repos/asf/tomcat/jk"
 GIT_REPOS="https://gitbox.apache.org/repos/asf/tomcat-connectors.git"
 JK_CVST="tomcat-connectors"
 JK_OWNER="root"
@@ -44,8 +43,8 @@ SIGN_OPTS=""
 #################### FUNCTIONS ##############
 
 usage() {
-    echo "Usage:: $0 -R (git|svn) -v VERSION [-f] [-r revision_or_hash] [-t tag | -b BRANCH | -T | -d DIR]"
-    echo "        -R: Use git or svn to check out from repos"
+    echo "Usage:: $0 [-R git] -v VERSION [-f] [-r revision_or_hash] [-t tag | -b BRANCH | -T | -d DIR]"
+    echo "        -R: Repository type. Optional. Only git is supported"
     echo "        -v: version to package"
     echo "        -f: force, do not validate tag against version"
     echo "        -h: create text documentation for html"
@@ -110,20 +109,14 @@ do
 done
 shift `expr $OPTIND - 1`
 
-if [ "X$repos" == "Xgit" ]
+if [ -n "$repos" -a "X$repos" != "Xgit" ]
 then
-    USE_GIT=1
-    REPOS=$GIT_REPOS
-    JK_REPOS_URL=$REPOS
-elif [ "X$repos" == "Xsvn" ]
-then
-    USE_GIT=0
-    REPOS=$SVN_REPOS
-else
     usage
-    echo "Option '-R git' or '-R svn' must be set."
+    echo "Option '-R $repos' is not supported. Only git is supported."
     exit 2
 fi
+REPOS=$GIT_REPOS
+JK_REPOS_URL=$REPOS
 
 if [ $conflict -gt 1 ]
 then
@@ -164,67 +157,27 @@ then
     usage
     exit 2
 fi
-if [ -n "$revision" ]
-then
-    if [ $USE_GIT -eq 0 ]
-    then
-        revision="-r $revision"
-    fi
-fi
 if [ -n "$trunk" ]
 then
-    if [ $USE_GIT -eq 1 ]
+    JK_REV=`git ls-remote $REPOS refs/heads/main | awk '{print $1}'`
+    if [ -z "$JK_REV" ]
     then
-        JK_REV=`git ls-remote $REPOS refs/heads/main | awk '{print $1}'`
-        if [ -z "$JK_REV" ]
-        then
-           echo "No git hash found via 'git ls-remote $REPOS refs/heads/main'"
-           exit 3
-        fi
-        JK_SUFFIX=-${JK_REV}
-        JK_DIST=${JK_CVST}-${version}-dev${JK_SUFFIX}-src
-    else
-        JK_REPOS_URL="${REPOS}/trunk"
-        repos_use_url="`svn help info | grep URL`"
-        if [ -n "$repos_use_url" ]
-        then
-            JK_REPOS_INFO_PATH="${JK_REPOS_URL}"
-        else
-            JK_REPOS_INFO_PATH=.
-        fi
-        JK_REV=`svn info $revision $JK_REPOS_INFO_PATH | awk '$1 == "Revision:" {print $2}'`
-        if [ -z "$JK_REV" ]
-        then
-           echo "No svn revision found at '$JK_REPOS_URL'"
-           exit 3
-        fi
-        JK_SUFFIX=-${JK_REV}
-        JK_DIST=${JK_CVST}-${version}-dev${JK_SUFFIX}-src
+       echo "No git hash found via 'git ls-remote $REPOS refs/heads/main'"
+       exit 3
     fi
+    JK_SUFFIX=-${JK_REV}
+    JK_DIST=${JK_CVST}-${version}-dev${JK_SUFFIX}-src
 elif [ -n "$branch" ]
 then
-    if [ $USE_GIT -eq 1 ]
+    JK_BRANCH=`echo $branch | sed -e 's#/#__#g'`
+    JK_REV=`git ls-remote $REPOS refs/heads/$branch | awk '{print $1}'`
+    if [ -z "$JK_REV" ]
     then
-        JK_REV=`git ls-remote $REPOS refs/heads/$branch | awk '{print $1}'`
-        if [ -z "$JK_REV" ]
-        then
-           echo "No git hash found via 'git ls-remote $REPOS refs/heads/$branch'"
-           exit 3
-        fi
-        JK_SUFFIX=-${JK_BRANCH}-${JK_REV}
-        JK_DIST=${JK_CVST}-${version}-dev${JK_SUFFIX}-src
-    else
-        JK_BRANCH=`echo $branch | sed -e 's#/#__#g'`
-        JK_REPOS_URL="${REPOS}/branches/$branch"
-        JK_REV=`svn info $revision ${JK_REPOS_URL} | awk '$1 == "Revision:" {print $2}'`
-        if [ -z "$JK_REV" ]
-        then
-           echo "No svn revision found at '$JK_REPOS_URL'"
-           exit 3
-        fi
-        JK_SUFFIX=-${JK_BRANCH}-${JK_REV}
-        JK_DIST=${JK_CVST}-${version}-dev${JK_SUFFIX}-src
+       echo "No git hash found via 'git ls-remote $REPOS refs/heads/$branch'"
+       exit 3
     fi
+    JK_SUFFIX=-${JK_BRANCH}-${JK_REV}
+    JK_DIST=${JK_CVST}-${version}-dev${JK_SUFFIX}-src
 elif [ -n "$local_dir" ]
 then
     if [ ! -d "$local_dir" ]
@@ -232,78 +185,45 @@ then
        echo "Directory '$local_dir' does not exist - Aborting!"
        exit 6
     fi
-    if [ $USE_GIT -eq 1 ]
+    JK_REV=`git --git-dir=$local_dir rev-parse HEAD`
+    if [ -z "$JK_REV" ]
     then
-        JK_REV=`git --git-dir=$local_dir rev-parse HEAD`
-        if [ -z "$JK_REV" ]
-        then
-           echo "No git hash found via 'git rev-parse --short HEAD' in `pwd`"
-           exit 3
-        fi
-        JK_SUFFIX=-local-`date +%Y%m%d%H%M%S`-${JK_REV}
-        JK_DIST=${JK_CVST}-${version}-dev${JK_SUFFIX}-src
-    else
-        JK_REPOS_URL="$local_dir"
-        JK_REV=`svn info $revision ${JK_REPOS_URL} | awk '$1 == "Revision:" {print $2}'`
-        if [ -z "$JK_REV" ]
-        then
-           echo "No svn revision found at '$JK_REPOS_URL'"
-           exit 3
-        fi
-        JK_SUFFIX=-local-`date +%Y%m%d%H%M%S`-${JK_REV}
-        JK_DIST=${JK_CVST}-${version}-dev${JK_SUFFIX}-src
+       echo "No git hash found via 'git rev-parse --short HEAD' in `pwd`"
+       exit 3
     fi
+    JK_SUFFIX=-local-`date +%Y%m%d%H%M%S`-${JK_REV}
+    JK_DIST=${JK_CVST}-${version}-dev${JK_SUFFIX}-src
 else
     JK_TAG=`echo $version | sed -e 's#^#JK_#' -e 's#\.#_#g'`
-    if [ $USE_GIT -eq 1 ]
+    if [ -n "$tag" ]
     then
-        if [ -n "$tag" ]
+        if [ -z "$force" ]
         then
-            if [ -z "$force" ]
+            echo $tag | grep "^$JK_TAG" > /dev/null 2>&1
+            if [ "X$tag" != "X$JK_TAG" ]
             then
-                echo $tag | grep "^$JK_TAG" > /dev/null 2>&1
-                if [ "X$tag" != "X$JK_TAG" ]
-                then
-                    echo "Tag '$tag' doesn't belong to version '$version'."
-                    echo "Force by using '-f' if you are sure."
-                    exit 5
-                fi
+                echo "Tag '$tag' doesn't belong to version '$version'."
+                echo "Force by using '-f' if you are sure."
+                exit 5
             fi
-            JK_REV=`git ls-remote $REPOS refs/tags/$tag | awk '{print $1}'`
-            if [ -z "$JK_REV" ]
-            then
-               echo "No git hash found via 'git ls-remote $REPOS refs/tags/$tag'"
-               exit 3
-            fi
-            JK_SUFFIX=-tag-${tag}-${JK_REV}
-        else
-            JK_REV=`git ls-remote $REPOS refs/tags/$JK_TAG | awk '{print $1}'`
-            if [ -z "$JK_REV" ]
-            then
-               echo "No git hash found via 'git ls-remote $REPOS refs/tags/$JK_TAG'"
-               exit 3
-            fi
-            JK_SUFFIX=''
         fi
-        JK_DIST=${JK_CVST}-${version}${JK_SUFFIX}-src
+        JK_REV=`git ls-remote $REPOS refs/tags/$tag | awk '{print $1}'`
+        if [ -z "$JK_REV" ]
+        then
+           echo "No git hash found via 'git ls-remote $REPOS refs/tags/$tag'"
+           exit 3
+        fi
+        JK_SUFFIX=-tag-${tag}-${JK_REV}
     else
-        if [ -n "$tag" ]
+        JK_REV=`git ls-remote $REPOS refs/tags/$JK_TAG | awk '{print $1}'`
+        if [ -z "$JK_REV" ]
         then
-            if [ -z "$force" ]
-            then
-                echo $tag | grep "^$JK_TAG" > /dev/null 2>&1
-                if [ $? -gt 0 ]
-                then
-                    echo "Tag '$tag' doesn't belong to version '$version'."
-                    echo "Force using '-f' if you are sure."
-                    exit 5
-                fi
-            fi
-            JK_TAG=$tag
+           echo "No git hash found via 'git ls-remote $REPOS refs/tags/$JK_TAG'"
+           exit 3
         fi
-        JK_REPOS_URL="${REPOS}/tags/${JK_TAG}"
-        JK_DIST=${JK_CVST}-${version}-src
+        JK_SUFFIX=''
     fi
+    JK_DIST=${JK_CVST}-${version}${JK_SUFFIX}-src
 fi
 
 echo "Using checkout URL: $JK_REPOS_URL"
@@ -316,36 +236,26 @@ rm -rf ${JK_DIST} 2>/dev/null || true
 rm -rf ${JK_DIST}.* 2>/dev/null || true
 
 mkdir -p ${JK_DIST}.tmp
-if [ $USE_GIT -eq 0 ]
+if [ -n "$local_dir" ]
 then
-    svn export $revision "${JK_REPOS_URL}" ${JK_DIST}.tmp/jk
+    git --git-dir=$work_space/.git --work-tree=${JK_DIST}.tmp/jk checkout $JK_REV
     if [ $? -ne 0 ]
     then
-      echo "svn export failed"
+      echo "git checkout for version $version hash '$JK_REV' from local '$work_space/.git' to directory '${JK_DIST}.tmp/jk' failed"
       exit 1
     fi
 else
-    if [ -n "$local_dir" ]
+    git clone --no-checkout "${JK_REPOS_URL}" ${JK_DIST}.tmp/jk
+    if [ $? -ne 0 ]
     then
-        git --git-dir=$work_space/.git --work-tree=${JK_DIST}.tmp/jk checkout $JK_REV
-        if [ $? -ne 0 ]
-        then
-          echo "git checkout for version $version hash '$JK_REV' from local '$work_space/.git' to directory '${JK_DIST}.tmp/jk' failed"
-          exit 1
-        fi
-    else
-        git clone --no-checkout "${JK_REPOS_URL}" ${JK_DIST}.tmp/jk
-        if [ $? -ne 0 ]
-        then
-          echo "git clone '${JK_REPOS_URL}' to '${JK_DIST}.tmp/jk' failed"
-          exit 1
-        fi
-        git --git-dir=${JK_DIST}.tmp/jk/.git --work-tree=${JK_DIST}.tmp/jk checkout $JK_REV
-        if [ $? -ne 0 ]
-        then
-          echo "git checkout for version $version hash '$JK_REV' from cloned '${JK_REPOS_URL}' in directory '${JK_DIST}.tmp/jk' failed"
-          exit 1
-        fi
+      echo "git clone '${JK_REPOS_URL}' to '${JK_DIST}.tmp/jk' failed"
+      exit 1
+    fi
+    git --git-dir=${JK_DIST}.tmp/jk/.git --work-tree=${JK_DIST}.tmp/jk checkout $JK_REV
+    if [ $? -ne 0 ]
+    then
+      echo "git checkout for version $version hash '$JK_REV' from cloned '${JK_REPOS_URL}' in directory '${JK_DIST}.tmp/jk' failed"
+      exit 1
     fi
 fi
 
@@ -367,7 +277,6 @@ rm -f ${targetdir}/native/NOTICE
 rm -f ${targetdir}/native/LICENSE
 find ${JK_DIST} -name .cvsignore -exec rm -rf \{\} \; 
 find ${JK_DIST} -name CVS -exec rm -rf \{\} \; 
-find ${JK_DIST} -name .svn -exec rm -rf \{\} \; 
 find ${JK_DIST} -name .git -exec rm -rf \{\} \; 
 
 cd ${JK_DIST}/native

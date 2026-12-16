@@ -106,6 +106,12 @@
         Do not write a response body, including the terminator for a chunked
         response body, if the request used the HEAD method. (markt)
       </fix>
+      <fix>
+        Skip any line in the request headers provided by IIS that is not a
+        valid header, such as a continuation line, rather than reading beyond
+        the end of that line or beyond the end of the headers. Only pass the
+        headers that were found to Tomcat. (markt)
+      </fix>
       <update>
         The syntax for URI mapping rules that are specific to a virtual host
         has changed from <code>/host/uri</code> to <code>//host/uri</code>. The
@@ -169,6 +175,13 @@
         load balancer. (markt)
       </fix>
       <fix>
+        Status: Signal the end of the response to the web server once the status
+        worker has written it. The ISAPI redirector did not terminate the
+        response from the status worker when
+        <code>enable_chunked_encoding</code> was enabled so clients waited for
+        the remainder of the response until they timed out. (markt)
+      </fix>
+      <fix>
         Do not free the previous set of URI mapping rules as soon as the rules
         are reloaded from the mount file since requests that are in progress
         may still be using them. The previous set of rules is now retained until
@@ -178,6 +191,12 @@
         be loaded, continue to use the current rules. The Apache module and the
         IIS plugin hold a reference to the rules until they have copied the
         result of a look up. (markt)
+      </fix>
+      <fix>
+        AJP: Treat a failure to allocate memory for the response headers as an
+        error rather than continuing without the headers. Reject a response
+        that claims to contain more headers than could be present in the
+        packet before allocating memory for them. (markt)
       </fix>
       <fix>
         URI patterns that do not contain wild cards are now case sensitive on

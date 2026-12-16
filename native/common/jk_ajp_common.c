@@ -763,10 +763,29 @@ static int ajp_unmarshal_response(jk_msg_buf_t *msg,
                d->num_headers);
 
     if (d->num_headers) {
+        /* Each header requires at least five bytes: two for the coded name
+         * or the length of the name, two for the length of the value and
+         * one for the terminator of the value.
+         */
+        if (d->num_headers > (unsigned int)(msg->len - msg->pos) / 5) {
+            jk_log(l, JK_LOG_ERROR,
+                   "(%s) Not enough bytes available to read %d headers",
+                   ae->worker->name, d->num_headers);
+            JK_TRACE_EXIT(l);
+            return JK_FALSE;
+        }
+
         d->header_names = jk_pool_alloc(p, sizeof(char *) * d->num_headers);
         d->header_values = jk_pool_alloc(p, sizeof(char *) * d->num_headers);
 
-        if (d->header_names && d->header_values) {
+        if (!d->header_names || !d->header_values) {
+            jk_log(l, JK_LOG_ERROR,
+                   "(%s) Failed allocating %d response headers",
+                   ae->worker->name, d->num_headers);
+            JK_TRACE_EXIT(l);
+            return JK_FALSE;
+        }
+        else {
             unsigned int i;
             for (i = 0; i < d->num_headers; i++) {
                 /*
