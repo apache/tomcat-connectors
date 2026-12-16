@@ -205,6 +205,7 @@ int jk_map_get_int(jk_map_t *m, const char *name, int def)
     char *end;
     long l;
     long multit = 1;
+    char c;
 
     if (rc == NULL) {
         return def;
@@ -218,7 +219,7 @@ int jk_map_get_int(jk_map_t *m, const char *name, int def)
         return def;
     }
 
-    char c = *end;
+    c = *end;
     if (c == 'm' || c == 'M') {
         multit = 1024 * 1024;
     } else if (c == 'k' || c == 'K') {

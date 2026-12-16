@@ -1285,6 +1285,8 @@ static const char *inet_ntop6(const unsigned char *src, char *dst, size_t size)
  */
 char *jk_dump_hinfo(jk_sockaddr_t *saddr, char *buf, size_t size)
 {
+    size_t len;
+
     if (size == 0) {
         return buf;
     }
@@ -1308,7 +1310,7 @@ char *jk_dump_hinfo(jk_sockaddr_t *saddr, char *buf, size_t size)
         }
     }
 
-    size_t len = strlen(buf);
+    len = strlen(buf);
     snprintf(buf + len, size - len, ":%d", saddr->port);
 
     return buf;
