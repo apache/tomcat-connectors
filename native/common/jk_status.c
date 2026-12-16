@@ -1620,14 +1620,16 @@ static int count_map(jk_uri_worker_map_t *uw_map,
 
     JK_TRACE_ENTER(l);
     if (uw_map) {
-        for (i = 0; i < uw_map->size[uw_map->index]; i++) {
-            uri_worker_record_t *uwr = uw_map->maps[uw_map->index][i];
+        int index = uri_worker_map_acquire(uw_map);
+        for (i = 0; i < uw_map->size[index]; i++) {
+            uri_worker_record_t *uwr = uw_map->maps[index][i];
             if (strcmp(uwr->worker_name, worker) &&
                 strcmp(uwr->worker_name, "*")) {
                 continue;
             }
             count++;
         }
+        uri_worker_map_release(uw_map, index);
     }
     JK_TRACE_EXIT(l);
     return count;
@@ -1664,6 +1666,7 @@ static void display_map(jk_ws_service_t *s,
     char buf[64];
     unsigned int i;
     int count;
+    int index;
     status_worker_t *w = p->worker;
 
     JK_TRACE_ENTER(l);
@@ -1671,8 +1674,9 @@ static void display_map(jk_ws_service_t *s,
     if (uw_map->fname) {
         uri_worker_map_update(uw_map, 1, l);
     }
-    for (i = 0; i < uw_map->size[uw_map->index]; i++) {
-        uri_worker_record_t *uwr = uw_map->maps[uw_map->index][i];
+    index = uri_worker_map_acquire(uw_map);
+    for (i = 0; i < uw_map->size[index]; i++) {
+        uri_worker_record_t *uwr = uw_map->maps[index][i];
 
         if (strcmp(uwr->worker_name, worker) &&
             strcmp(uwr->worker_name, "*")) {
@@ -1762,6 +1766,7 @@ static void display_map(jk_ws_service_t *s,
             jk_print_prop_item_int(s, l, w, worker, "map", count, "use_server_errors", uwr->extensions.use_server_error_pages);
         }
     }
+    uri_worker_map_release(uw_map, index);
     JK_TRACE_EXIT(l);
 }
 

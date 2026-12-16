@@ -2752,6 +2752,39 @@ static apr_status_t jk_cleanup_child(void *data)
     return jk_cleanup_proc(data);
 }
 
+/* Copy the rule extensions for a mapping to the request pool. The mapping
+ * rules can be reloaded while a request is in progress so the request must not
+ * retain any references to the mapping rules.
+ */
+static rule_extension_t *copy_rule_extensions(apr_pool_t *p,
+                                              const rule_extension_t *e)
+{
+    rule_extension_t *rv;
+
+    if (!e) {
+        return NULL;
+    }
+
+    rv = apr_pmemdup(p, e, sizeof(rule_extension_t));
+    if (e->activation) {
+        rv->activation = apr_pmemdup(p, e->activation,
+                                     e->activation_size * sizeof(int));
+    }
+    if (e->fail_on_status) {
+        rv->fail_on_status = apr_pmemdup(p, e->fail_on_status,
+                                         e->fail_on_status_size * sizeof(int));
+    }
+    rv->active = apr_pstrdup(p, e->active);
+    rv->disabled = apr_pstrdup(p, e->disabled);
+    rv->stopped = apr_pstrdup(p, e->stopped);
+    rv->fail_on_status_str = apr_pstrdup(p, e->fail_on_status_str);
+    rv->session_cookie = apr_pstrdup(p, e->session_cookie);
+    rv->session_path = apr_pstrdup(p, e->session_path);
+    rv->session_cookie_path = apr_pstrdup(p, e->session_cookie_path);
+
+    return rv;
+}
+
 /** Main service method, called to forward a request to tomcat
  */
 static int jk_handler(request_rec * r)
@@ -2846,6 +2879,7 @@ static int jk_handler(request_rec * r)
             else {
                 rule_extension_t *e;
                 char *clean_uri;
+                int map_index;
                 clean_uri = apr_pstrdup(r->pool, r->uri);
                 rc = jk_servlet_normalize(clean_uri, l);
                 if (rc != 0) {
@@ -2853,13 +2887,19 @@ static int jk_handler(request_rec * r)
                     return HTTP_BAD_REQUEST;
                 }
 
+                /* Hold a reference to the map until the results of the look up
+                 * have been copied.
+                 */
+                map_index = uri_worker_map_acquire(xconf->uw_map);
                 worker_name = map_uri_to_worker_ext(xconf->uw_map, clean_uri,
-                                                    NULL, &e, NULL, l);
+                                                    NULL, &e, NULL, NULL, l);
                 if (worker_name) {
-                    rconf->rule_extensions = e;
+                    worker_name = apr_pstrdup(r->pool, worker_name);
+                    rconf->rule_extensions = copy_rule_extensions(r->pool, e);
                     rconf->orig_uri = r->uri;
                     r->uri = clean_uri;
                 }
+                uri_worker_map_release(xconf->uw_map, map_index);
             }
         }
         if (worker_name)
@@ -3942,13 +3982,19 @@ static int jk_translate(request_rec * r)
             }
             else {
                 rule_extension_t *e;
+                /* Hold a reference to the map until the results of the look up
+                 * have been copied.
+                 */
+                int map_index = uri_worker_map_acquire(conf->uw_map);
                 worker = map_uri_to_worker_ext(conf->uw_map, clean_uri,
-                                               NULL, &e, NULL, l);
+                                               NULL, &e, NULL, NULL, l);
                 if (worker) {
-                    rconf->rule_extensions = e;
+                    worker = apr_pstrdup(r->pool, worker);
+                    rconf->rule_extensions = copy_rule_extensions(r->pool, e);
                     rconf->orig_uri = r->uri;
                     r->uri = clean_uri;
                 }
+                uri_worker_map_release(conf->uw_map, map_index);
             }
 
             if (worker) {
@@ -3959,7 +4005,7 @@ static int jk_translate(request_rec * r)
                 /* Also add the the HANDLER to the main request */
                 if (r->main) {
                     r->main->handler = apr_pstrdup(r->main->pool, JK_HANDLER);
-                    apr_table_setn(r->main->notes, JK_NOTE_WORKER_NAME, worker);
+                    apr_table_set(r->main->notes, JK_NOTE_WORKER_NAME, worker);
                 }
 
                 JK_TRACE_EXIT(l);
@@ -4172,13 +4218,19 @@ static int jk_map_to_storage(request_rec * r)
             }
             else {
                 rule_extension_t *e;
+                /* Hold a reference to the map until the results of the look up
+                 * have been copied.
+                 */
+                int map_index = uri_worker_map_acquire(conf->uw_map);
                 worker = map_uri_to_worker_ext(conf->uw_map, clean_uri,
-                                               NULL, &e, NULL, l);
+                                               NULL, &e, NULL, NULL, l);
                 if (worker) {
-                    rconf->rule_extensions = e;
+                    worker = apr_pstrdup(r->pool, worker);
+                    rconf->rule_extensions = copy_rule_extensions(r->pool, e);
                     rconf->orig_uri = r->uri;
                     r->uri = clean_uri;
                 }
+                uri_worker_map_release(conf->uw_map, map_index);
             }
 
             if (worker) {
@@ -4187,7 +4239,7 @@ static int jk_map_to_storage(request_rec * r)
 
                 /* This could be a sub-request, possibly from mod_dir */
                 if (r->main)
-                    apr_table_setn(r->main->notes, JK_NOTE_WORKER_NAME, worker);
+                    apr_table_set(r->main->notes, JK_NOTE_WORKER_NAME, worker);
 
             }
             else {

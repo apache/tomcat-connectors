@@ -350,6 +350,12 @@ static int uri_worker_map_clear(jk_uri_worker_map_t *uw_map,
 
     JK_TRACE_ENTER(l);
 
+    /* The next map was the current map before the last switch. It has been
+     * kept until now for any requests that were using it at the time of the
+     * switch.
+     */
+    jk_reset_pool(&(IND_NEXT(uw_map->p_dyn)));
+
     IND_NEXT(uw_map->maps) =
             (uri_worker_record_t **)
                 jk_pool_alloc(&(IND_NEXT(uw_map->p_dyn)),
@@ -615,8 +621,12 @@ void uri_worker_map_switch(jk_uri_worker_map_t *uw_map, jk_log_context_t *l)
             jk_log(l, JK_LOG_DEBUG,
                    "Switching uri worker map from index %d to index %d",
                    uw_map->index, new_index);
+        /* The pool for the previous map is not reset here since requests
+         * that are in progress may still be using the previous map. It is
+         * reset when the next map is built.
+         */
+        uw_map->generation[new_index] = IND_THIS(uw_map->generation) + 1;
         uw_map->index = new_index;
-        jk_reset_pool(&(IND_NEXT(uw_map->p_dyn)));
     }
 
     JK_TRACE_EXIT(l);
@@ -1009,15 +1019,52 @@ int uri_worker_map_open(jk_uri_worker_map_t *uw_map,
     return rc;
 }
 
+int uri_worker_map_acquire(jk_uri_worker_map_t *uw_map)
+{
+    int index;
+
+    if (!uw_map) {
+        return -1;
+    }
+
+    /* A map without a mount file is never reloaded. */
+    if (!uw_map->fname) {
+        return uw_map->index;
+    }
+
+    JK_ENTER_CS(&uw_map->cs);
+    index = uw_map->index;
+    uw_map->readers[index]++;
+    JK_LEAVE_CS(&uw_map->cs);
+
+    return index;
+}
+
+void uri_worker_map_release(jk_uri_worker_map_t *uw_map, int index)
+{
+    if (!uw_map || index < 0 || !uw_map->fname) {
+        return;
+    }
+
+    JK_ENTER_CS(&uw_map->cs);
+    uw_map->readers[index]--;
+    JK_LEAVE_CS(&uw_map->cs);
+}
+
+/* The index is the index of the map to use. It must have been obtained from
+ * uri_worker_map_acquire() so that a single, valid map is used for the
+ * whole lookup even if the maps are reloaded while it is in progress.
+ */
 static int find_match(jk_uri_worker_map_t *uw_map,
+                      int index,
                       const char *url, jk_log_context_t *l)
 {
     unsigned int i;
 
     JK_TRACE_ENTER(l);
 
-    for (i = 0; i < IND_THIS(uw_map->size); i++) {
-        uri_worker_record_t *uwr = IND_THIS(uw_map->maps)[i];
+    for (i = 0; i < uw_map->size[index]; i++) {
+        uri_worker_record_t *uwr = uw_map->maps[index][i];
 
         /* Check for match types */
         if ((uwr->match_type & MATCH_TYPE_DISABLED) ||
@@ -1064,16 +1111,17 @@ static int find_match(jk_uri_worker_map_t *uw_map,
 }
 
 static int is_nomatch(jk_uri_worker_map_t *uw_map,
+                      int index,
                       const char *uri, int match,
                       jk_log_context_t *l)
 {
     unsigned int i;
-    const char *worker = IND_THIS(uw_map->maps)[match]->worker_name;
+    const char *worker = uw_map->maps[index][match]->worker_name;
 
     JK_TRACE_ENTER(l);
 
-    for (i = 0; i < IND_THIS(uw_map->size); i++) {
-        uri_worker_record_t *uwr = IND_THIS(uw_map->maps)[i];
+    for (i = 0; i < uw_map->size[index]; i++) {
+        uri_worker_record_t *uwr = uw_map->maps[index][i];
 
         /* Check only nomatch mappings */
         if (!(uwr->match_type & MATCH_TYPE_NO_MATCH) ||
@@ -1121,7 +1169,8 @@ static int is_nomatch(jk_uri_worker_map_t *uw_map,
 const char *map_uri_to_worker_ext(jk_uri_worker_map_t *uw_map,
                                   const char *uri, const char *vhost,
                                   rule_extension_t **extensions,
-                                  int *index, jk_log_context_t *l)
+                                  int *index, unsigned int *generation,
+                                  jk_log_context_t *l)
 {
     unsigned int i;
     unsigned int vhost_len;
@@ -1129,6 +1178,8 @@ const char *map_uri_to_worker_ext(jk_uri_worker_map_t *uw_map,
     size_t uri_len;
     size_t remain;
     int rv = -1;
+    int map_index;
+    const char *worker_name = NULL;
     char  url[JK_MAX_URI_LEN+1];
 
     JK_TRACE_ENTER(l);
@@ -1221,53 +1272,71 @@ const char *map_uri_to_worker_ext(jk_uri_worker_map_t *uw_map,
     }
     url[i + vhost_len] = '\0';
 
+    /* Use the same map for the whole lookup. The maps may be reloaded while
+     * the lookup is in progress.
+     */
+    map_index = uri_worker_map_acquire(uw_map);
+
     if (JK_IS_DEBUG_LEVEL(l))
         jk_log(l, JK_LOG_DEBUG, "Attempting to map URI '%s' from %d maps",
-               url, IND_THIS(uw_map->size));
-    rv = find_match(uw_map, url, l);
+               url, uw_map->size[map_index]);
+    rv = find_match(uw_map, map_index, url, l);
     /* If this doesn't find a match, try without the vhost. */
     if (rv < 0 && vhost_len) {
-        rv = find_match(uw_map, &url[vhost_len], l);
+        rv = find_match(uw_map, map_index, &url[vhost_len], l);
     }
 
     /* In case we found a match, check for the unmounts. */
-    if (rv >= 0 && IND_THIS(uw_map->nosize)) {
+    if (rv >= 0 && uw_map->nosize[map_index]) {
         int rc;
         /* Again first including vhost. */
-        rc = is_nomatch(uw_map, url, rv, l);
+        rc = is_nomatch(uw_map, map_index, url, rv, l);
         /* If no unmount was found, try without vhost. */
         if (!rc && vhost_len)
-            rc = is_nomatch(uw_map, &url[vhost_len], rv, l);
+            rc = is_nomatch(uw_map, map_index, &url[vhost_len], rv, l);
         if (rc) {
             if (JK_IS_DEBUG_LEVEL(l)) {
                 jk_log(l, JK_LOG_DEBUG,
                        "Denying match for worker %s by nomatch rule",
-                       IND_THIS(uw_map->maps)[rv]->worker_name);
+                       uw_map->maps[map_index][rv]->worker_name);
             }
             rv = -1;
         }
     }
 
     if (rv >= 0) {
-        *extensions = &(IND_THIS(uw_map->maps)[rv]->extensions);
+        *extensions = &(uw_map->maps[map_index][rv]->extensions);
         if (index)
             *index = rv;
-        JK_TRACE_EXIT(l);
-        return IND_THIS(uw_map->maps)[rv]->worker_name;
+        if (generation)
+            *generation = uw_map->generation[map_index];
+        worker_name = uw_map->maps[map_index][rv]->worker_name;
     }
+
+    /* The caller must hold its own reference to the map if it uses the
+     * result after this function returns.
+     */
+    uri_worker_map_release(uw_map, map_index);
+
     JK_TRACE_EXIT(l);
-    return NULL;
+    return worker_name;
 }
 
 rule_extension_t *get_uri_to_worker_ext(jk_uri_worker_map_t *uw_map,
+                                        int map_index,
+                                        unsigned int generation,
                                         int index)
 {
-    if (index >= 0) {
-        return &(IND_THIS(uw_map->maps)[index]->extensions);
+    /* The caller holds a reference to the map identified by map_index so
+     * neither that map nor its generation will change. The index is only
+     * valid for the map it was obtained from.
+     */
+    if (uw_map && map_index >= 0 && index >= 0 &&
+        uw_map->generation[map_index] == generation &&
+        (unsigned int)index < uw_map->size[map_index]) {
+        return &(uw_map->maps[map_index][index]->extensions);
     }
-    else {
-        return NULL;
-    }
+    return NULL;
 }
 
 int uri_worker_map_load(jk_uri_worker_map_t *uw_map,
@@ -1367,12 +1436,27 @@ int uri_worker_map_update(jk_uri_worker_map_t *uw_map,
                        uw_map->fname);
             return JK_TRUE;
         }
+        /* The reload replaces the map that is not the current map. If it is
+         * still in use, try again at the next check.
+         */
+        if (uw_map->readers[IND_SWITCH(uw_map->index)]) {
+            JK_LEAVE_CS(&uw_map->cs);
+            jk_log(l, JK_LOG_INFO,
+                   "Reload of urimaps from %s delayed as the previous "
+                   "urimaps are still in use", uw_map->fname);
+            return JK_TRUE;
+        }
         rc = uri_worker_map_load(uw_map, l);
-        uri_worker_map_ext(uw_map, l);
-        uri_worker_map_switch(uw_map, l);
+        /* Only switch to the new map if it was loaded. */
+        if (rc) {
+            uri_worker_map_ext(uw_map, l);
+            uri_worker_map_switch(uw_map, l);
+        }
         JK_LEAVE_CS(&uw_map->cs);
-        jk_log(l, JK_LOG_INFO,
-               "Reloaded urimaps from %s", uw_map->fname);
+        if (rc) {
+            jk_log(l, JK_LOG_INFO,
+                   "Reloaded urimaps from %s", uw_map->fname);
+        }
     }
     return JK_TRUE;
 }

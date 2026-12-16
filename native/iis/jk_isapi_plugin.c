@@ -84,10 +84,12 @@
  *
  */
 #define URI_HEADER_NAME_BASE              "TOMCATURI"
+#define ORIGINAL_URI_HEADER_NAME_BASE     "TOMCATORIGURI"
 #define QUERY_HEADER_NAME_BASE            "TOMCATQUERY"
 #define REQUEST_ID_HEADER_NAME_BASE       "TOMCATREQUESTID"
 #define WORKER_HEADER_NAME_BASE           "TOMCATWORKER"
 #define WORKER_HEADER_INDEX_BASE          "TOMCATWORKERIDX"
+#define WORKER_HEADER_GENERATION_BASE     "TOMCATWORKERGEN"
 #define TOMCAT_TRANSLATE_HEADER_NAME_BASE "TOMCATTRANSLATE"
 #ifndef USE_CGI_HEADERS
 #define CONTENT_LENGTH                    "CONTENT-LENGTH:"
@@ -109,20 +111,24 @@
 #define HTTP_HEADER_TEMPLATE HTTP_HEADER_PREFIX "%s%p"
 
 static char URI_HEADER_NAME[RES_BUFFER_SIZE];
+static char ORIGINAL_URI_HEADER_NAME[RES_BUFFER_SIZE];
 static char QUERY_HEADER_NAME[RES_BUFFER_SIZE];
 static char REQUEST_ID_HEADER_NAME[RES_BUFFER_SIZE];
 static char WORKER_HEADER_NAME[RES_BUFFER_SIZE];
 static char TOMCAT_TRANSLATE_HEADER_NAME[RES_BUFFER_SIZE];
 static char WORKER_HEADER_INDEX[RES_BUFFER_SIZE];
+static char WORKER_HEADER_GENERATION[RES_BUFFER_SIZE];
 
 /* The variants of the special headers after IIS adds
  * "HTTP_" to the front of them
  */
 static char HTTP_URI_HEADER_NAME[RES_BUFFER_SIZE];
+static char HTTP_ORIGINAL_URI_HEADER_NAME[RES_BUFFER_SIZE];
 static char HTTP_QUERY_HEADER_NAME[RES_BUFFER_SIZE];
 static char HTTP_REQUEST_ID_HEADER_NAME[RES_BUFFER_SIZE];
 static char HTTP_WORKER_HEADER_NAME[RES_BUFFER_SIZE];
 static char HTTP_WORKER_HEADER_INDEX[RES_BUFFER_SIZE];
+static char HTTP_WORKER_HEADER_GENERATION[RES_BUFFER_SIZE];
 
 #define REGISTRY_LOCATION       "Software\\Apache Software Foundation\\Jakarta Isapi Redirector\\1.0"
 #define W3SVC_REGISTRY_KEY      "SYSTEM\\CurrentControlSet\\Services\\W3SVC\\Parameters"
@@ -1812,6 +1818,8 @@ static DWORD handle_notify_event(PHTTP_FILTER_CONTEXT pfc,
     const char *worker = NULL;
     rule_extension_t *extensions;
     int worker_index = -1;
+    unsigned int worker_generation = 0;
+    int map_index = -1;
     int port = 0;
     jk_pool_atom_t pbuf[HUGE_POOL_SIZE];
     jk_pool_t pool;
@@ -1828,6 +1836,7 @@ static DWORD handle_notify_event(PHTTP_FILTER_CONTEXT pfc,
     char szTB[16] = "";
     char szPB[16] = "";
     char swindex[32] = "";
+    char swgeneration[32] = "";
     char *query;
     DWORD len;
     jk_log_context_t log_ctx;
@@ -1842,10 +1851,12 @@ static DWORD handle_notify_event(PHTTP_FILTER_CONTEXT pfc,
      * Just in case somebody set these headers in the request!
      */
     clear_header(pfp, pfc, URI_HEADER_NAME);
+    clear_header(pfp, pfc, ORIGINAL_URI_HEADER_NAME);
     clear_header(pfp, pfc, QUERY_HEADER_NAME);
     clear_header(pfp, pfc, REQUEST_ID_HEADER_NAME);
     clear_header(pfp, pfc, WORKER_HEADER_NAME);
     clear_header(pfp, pfc, WORKER_HEADER_INDEX);
+    clear_header(pfp, pfc, WORKER_HEADER_GENERATION);
     clear_header(pfp, pfc, TOMCAT_TRANSLATE_HEADER_NAME);
 
     /*
@@ -1932,8 +1943,13 @@ static DWORD handle_notify_event(PHTTP_FILTER_CONTEXT pfc,
         else
             host = szHB;
     }
+    /* Hold a reference to the map until the results of the look up are no
+     * longer required.
+     */
+    map_index = uri_worker_map_acquire(uw_map);
     worker = map_uri_to_worker_ext(uw_map, cleanuri, host,
-                                   &extensions, &worker_index, l);
+                                   &extensions, &worker_index,
+                                   &worker_generation, l);
     /*
      * Check if somebody is feading us with his own TOMCAT data headers.
      * We reject such postings !
@@ -1941,6 +1957,7 @@ static DWORD handle_notify_event(PHTTP_FILTER_CONTEXT pfc,
     if (worker) {
         char *forwardURI;
         char *rewriteURI;
+        char *originalURI = NULL;
         isapi_log_data_t *ld;
         BOOL rs;
 
@@ -2019,10 +2036,18 @@ static DWORD handle_notify_event(PHTTP_FILTER_CONTEXT pfc,
                        "rewritten URI [%s]->[%s]",
                        forwardURI, rewriteURI);
             }
+            /* The URI before the rewrite is required if the look up has to
+             * be repeated.
+             */
+            originalURI = forwardURI;
             forwardURI = rewriteURI;
         }
         itoa(worker_index, swindex, 10);
+        StringCbPrintf(swgeneration, sizeof(swgeneration), "%u",
+                       worker_generation);
         rs = pfp->AddHeader(pfc, URI_HEADER_NAME, forwardURI);
+        if (rs && originalURI)
+            rs = pfp->AddHeader(pfc, ORIGINAL_URI_HEADER_NAME, originalURI);
         if (rs && query)
             rs = pfp->AddHeader(pfc, QUERY_HEADER_NAME, query);
 
@@ -2065,6 +2090,7 @@ static DWORD handle_notify_event(PHTTP_FILTER_CONTEXT pfc,
         rs = rs && pfp->AddHeader(pfc, REQUEST_ID_HEADER_NAME, request_id);
         rs = rs && pfp->AddHeader(pfc, WORKER_HEADER_NAME, (LPSTR)worker);
         rs = rs && pfp->AddHeader(pfc, WORKER_HEADER_INDEX, swindex);
+        rs = rs && pfp->AddHeader(pfc, WORKER_HEADER_GENERATION, swgeneration);
         rs = rs && pfp->SetHeader(pfc, "url", extension_uri);
 
         if (!rs) {
@@ -2111,6 +2137,9 @@ static DWORD handle_notify_event(PHTTP_FILTER_CONTEXT pfc,
                    "forwarding to : %s", extension_uri);
             jk_log(l, JK_LOG_DEBUG,
                    "forward URI   : %s%s", URI_HEADER_NAME, forwardURI);
+            if (originalURI)
+                jk_log(l, JK_LOG_DEBUG,
+                       "original URI  : %s%s", ORIGINAL_URI_HEADER_NAME, originalURI);
             if (query)
                 jk_log(l, JK_LOG_DEBUG,
                        "forward query : %s%s", QUERY_HEADER_NAME, query);
@@ -2120,6 +2149,8 @@ static DWORD handle_notify_event(PHTTP_FILTER_CONTEXT pfc,
                    "forward worker: %s%s", WORKER_HEADER_NAME, worker);
             jk_log(l, JK_LOG_DEBUG,
                    "worker index  : %s%s", WORKER_HEADER_INDEX, swindex);
+            jk_log(l, JK_LOG_DEBUG,
+                   "worker generation: %s%s", WORKER_HEADER_GENERATION, swgeneration);
         }
     }
     else {
@@ -2132,6 +2163,7 @@ static DWORD handle_notify_event(PHTTP_FILTER_CONTEXT pfc,
         }
     }
 cleanup:
+    uri_worker_map_release(uw_map, map_index);
     jk_close_pool(&pool);
     return rv;
 }
@@ -2487,6 +2519,8 @@ BOOL WINAPI DllMain(HINSTANCE hInst,    /* Instance Handle of the DLL           
         /* Construct redirector headers to use for this redirector instance */
         StringCbPrintf(URI_HEADER_NAME, RES_BUFFER_SIZE, HEADER_TEMPLATE,
                        URI_HEADER_NAME_BASE, hInst);
+        StringCbPrintf(ORIGINAL_URI_HEADER_NAME, RES_BUFFER_SIZE, HEADER_TEMPLATE,
+                       ORIGINAL_URI_HEADER_NAME_BASE, hInst);
         StringCbPrintf(QUERY_HEADER_NAME, RES_BUFFER_SIZE, HEADER_TEMPLATE,
                        QUERY_HEADER_NAME_BASE, hInst);
         StringCbPrintf(REQUEST_ID_HEADER_NAME, RES_BUFFER_SIZE, HEADER_TEMPLATE,
@@ -2495,12 +2529,16 @@ BOOL WINAPI DllMain(HINSTANCE hInst,    /* Instance Handle of the DLL           
                        WORKER_HEADER_NAME_BASE, hInst);
         StringCbPrintf(WORKER_HEADER_INDEX, RES_BUFFER_SIZE, HEADER_TEMPLATE,
                        WORKER_HEADER_INDEX_BASE, hInst);
+        StringCbPrintf(WORKER_HEADER_GENERATION, RES_BUFFER_SIZE, HEADER_TEMPLATE,
+                       WORKER_HEADER_GENERATION_BASE, hInst);
         StringCbPrintf(TOMCAT_TRANSLATE_HEADER_NAME, RES_BUFFER_SIZE, HEADER_TEMPLATE,
                        TOMCAT_TRANSLATE_HEADER_NAME_BASE, hInst);
 
         /* Construct the HTTP_ headers that will be seen in ExtensionProc */
         StringCbPrintf(HTTP_URI_HEADER_NAME, RES_BUFFER_SIZE, HTTP_HEADER_TEMPLATE,
                        URI_HEADER_NAME_BASE, hInst);
+        StringCbPrintf(HTTP_ORIGINAL_URI_HEADER_NAME, RES_BUFFER_SIZE, HTTP_HEADER_TEMPLATE,
+                       ORIGINAL_URI_HEADER_NAME_BASE, hInst);
         StringCbPrintf(HTTP_QUERY_HEADER_NAME, RES_BUFFER_SIZE, HTTP_HEADER_TEMPLATE,
                        QUERY_HEADER_NAME_BASE, hInst);
         StringCbPrintf(HTTP_REQUEST_ID_HEADER_NAME, RES_BUFFER_SIZE, HTTP_HEADER_TEMPLATE,
@@ -2509,6 +2547,8 @@ BOOL WINAPI DllMain(HINSTANCE hInst,    /* Instance Handle of the DLL           
                        WORKER_HEADER_NAME_BASE, hInst);
         StringCbPrintf(HTTP_WORKER_HEADER_INDEX, RES_BUFFER_SIZE, HTTP_HEADER_TEMPLATE,
                        WORKER_HEADER_INDEX_BASE, hInst);
+        StringCbPrintf(HTTP_WORKER_HEADER_GENERATION, RES_BUFFER_SIZE, HTTP_HEADER_TEMPLATE,
+                       WORKER_HEADER_GENERATION_BASE, hInst);
 
         InitializeCriticalSection(&log_cs);
         init_cs = CreateMutex(jk_get_sa_with_null_dacl(), FALSE, ini_mutex_name);
@@ -2789,10 +2829,12 @@ static int init_jk(char *serverName)
             jk_log(l, JK_LOG_DEBUG, "Using error page '%s'.", error_page);
         }
         jk_log(l, JK_LOG_DEBUG, "Using uri header %s.", URI_HEADER_NAME);
+        jk_log(l, JK_LOG_DEBUG, "Using original uri header %s.", ORIGINAL_URI_HEADER_NAME);
         jk_log(l, JK_LOG_DEBUG, "Using query header %s.", QUERY_HEADER_NAME);
         jk_log(l, JK_LOG_DEBUG, "Using request id header %s.", REQUEST_ID_HEADER_NAME);
         jk_log(l, JK_LOG_DEBUG, "Using worker header %s.", WORKER_HEADER_NAME);
         jk_log(l, JK_LOG_DEBUG, "Using worker index %s.", WORKER_HEADER_INDEX);
+        jk_log(l, JK_LOG_DEBUG, "Using worker generation %s.", WORKER_HEADER_GENERATION);
         jk_log(l, JK_LOG_DEBUG, "Using translate header %s.", TOMCAT_TRANSLATE_HEADER_NAME);
         jk_log(l, JK_LOG_DEBUG, "Using a default of %d connections per pool.",
                DEFAULT_WORKER_THREADS);
@@ -3229,12 +3271,73 @@ static int get_registry_config_number(HKEY hkey,
     return JK_TRUE;
 }
 
+/* Repeat the look up for a request that was mapped to a worker using rules
+ * that have since been reloaded, since the index of the rule that was used
+ * is not valid for the current rules. The look up uses the URI that the
+ * filter used, which is forward_uri as it was before any rewrite. The
+ * extensions of the rule that now matches the request are only used if that
+ * rule maps the request to the same worker. The caller must hold a reference
+ * to the map.
+ */
+static rule_extension_t *remap_extensions(jk_ws_service_t *s,
+                                          const char *forward_uri,
+                                          const char *worker_name,
+                                          jk_log_context_t *l)
+{
+    rule_extension_t *e = NULL;
+    const char *worker = NULL;
+    char *uri = NULL;
+    char *host = NULL;
+    char port[16];
+
+    if (forward_uri) {
+        uri = jk_pool_strdup(s->pool, forward_uri);
+    }
+    /* Reverse the encoding applied to the forwarded URI by the filter */
+    if (uri && uri_select_option != URI_SELECT_OPT_PARSED &&
+        unescape_url(uri) < 0) {
+        uri = NULL;
+    }
+    if (uri && jk_servlet_normalize(uri, l)) {
+        uri = NULL;
+    }
+    if (uri) {
+        /* Use the same host prefix as the filter */
+        if (s->server_name && *s->server_name) {
+            if (s->server_port != 0 && s->server_port != 80 &&
+                s->server_port != 443) {
+                StringCbPrintf(port, sizeof(port), "%u", s->server_port);
+                host = jk_pool_strcatv(s->pool, "/", s->server_name, ":",
+                                       port, NULL);
+            }
+            else {
+                host = jk_pool_strcatv(s->pool, "/", s->server_name, NULL);
+            }
+        }
+        worker = map_uri_to_worker_ext(uw_map, uri, host, &e, NULL, NULL, l);
+    }
+    if (worker == NULL || worker_name == NULL || strcmp(worker, worker_name)) {
+        e = NULL;
+    }
+    jk_log(l, JK_LOG_INFO,
+           "The URI mapping rules were reloaded after [%s] was mapped to "
+           "worker %s. %s",
+           STRNULL_FOR_NULL(forward_uri), STRNULL_FOR_NULL(worker_name),
+           e ? "Using the extensions from the rule that now matches." :
+               "No rule extensions will be used.");
+
+    return e;
+}
+
 static int init_ws_service(isapi_private_data_t * private_data,
                            jk_ws_service_t *s, char **worker_name)
 {
     char *all_headers;
     int worker_index = -1;
+    unsigned int worker_generation = 0;
+    char *generation = NULL;
     rule_extension_t *e;
+    int map_index;
     char  temp_buf[64];
     BOOL  unknown_content_length = FALSE;
     unsigned int cnt = 0;
@@ -3276,11 +3379,20 @@ static int init_ws_service(isapi_private_data_t * private_data,
         GET_SERVER_VARIABLE_VALUE(HTTP_QUERY_HEADER_NAME, s->query_string, "");
         GET_SERVER_VARIABLE_VALUE(HTTP_WORKER_HEADER_NAME, (*worker_name), "");
         GET_SERVER_VARIABLE_VALUE_INT(HTTP_WORKER_HEADER_INDEX, worker_index, -1);
+        GET_SERVER_VARIABLE_VALUE(HTTP_WORKER_HEADER_GENERATION, generation, NULL);
+        if (generation) {
+            worker_generation = (unsigned int)strtoul(generation, NULL, 10);
+        }
+        else {
+            /* The index is not usable without the generation. */
+            worker_index = -1;
+        }
     }
 
     if (JK_IS_DEBUG_LEVEL(l)) {
         jk_log(l, JK_LOG_DEBUG, "Read extension header %s: %s", HTTP_WORKER_HEADER_NAME, (*worker_name));
         jk_log(l, JK_LOG_DEBUG, "Read extension header %s: %d", HTTP_WORKER_HEADER_INDEX, worker_index);
+        jk_log(l, JK_LOG_DEBUG, "Read extension header %s: %u", HTTP_WORKER_HEADER_GENERATION, worker_generation);
         jk_log(l, JK_LOG_DEBUG, "Read extension header %s: %s", HTTP_URI_HEADER_NAME, s->req_uri);
         jk_log(l, JK_LOG_DEBUG, "Read extension header %s: %s", HTTP_QUERY_HEADER_NAME, s->query_string);
         jk_log(l, JK_LOG_DEBUG, "Read extension header %s: %s", HTTP_REQUEST_ID_HEADER_NAME, s->log_ctx->id);
@@ -3328,7 +3440,18 @@ static int init_ws_service(isapi_private_data_t * private_data,
         /* Use the IIS provided content length */
         s->content_length = (jk_uint64_t)private_data->lpEcb->cbTotalBytes;
     }
-    e = get_uri_to_worker_ext(uw_map, worker_index);
+    /* Hold a reference to the map until the extensions have been copied. */
+    map_index = uri_worker_map_acquire(uw_map);
+    e = get_uri_to_worker_ext(uw_map, map_index, worker_generation, worker_index);
+    if (e == NULL && worker_index >= 0) {
+        /* The rules were reloaded after the request was mapped. If the
+         * filter rewrote the URI, it also provided the URI it mapped.
+         */
+        char *original_uri;
+        GET_SERVER_VARIABLE_VALUE(HTTP_ORIGINAL_URI_HEADER_NAME, original_uri, NULL);
+        e = remap_extensions(s, original_uri ? original_uri : s->req_uri,
+                             *worker_name, l);
+    }
     if (e) {
         if (JK_IS_DEBUG_LEVEL(l))
             jk_log(l, JK_LOG_DEBUG, "Applying service extensions");
@@ -3339,6 +3462,7 @@ static int init_ws_service(isapi_private_data_t * private_data,
         if (e->activation) {
             s->extension.activation = jk_pool_alloc(s->pool, e->activation_size * sizeof(int));
             if (!s->extension.activation) {
+                uri_worker_map_release(uw_map, map_index);
                 JK_TRACE_EXIT(l);
                 return JK_FALSE;
             }
@@ -3348,6 +3472,7 @@ static int init_ws_service(isapi_private_data_t * private_data,
             s->extension.fail_on_status_size = e->fail_on_status_size;
             s->extension.fail_on_status = jk_pool_alloc(s->pool, e->fail_on_status_size * sizeof(int));
             if (!s->extension.fail_on_status) {
+                uri_worker_map_release(uw_map, map_index);
                 JK_TRACE_EXIT(l);
                 return JK_FALSE;
             }
@@ -3356,6 +3481,7 @@ static int init_ws_service(isapi_private_data_t * private_data,
         if (e->session_cookie) {
             s->extension.session_cookie = jk_pool_strdup(s->pool, e->session_cookie);
             if (!s->extension.session_cookie) {
+                uri_worker_map_release(uw_map, map_index);
                 JK_TRACE_EXIT(l);
                 return JK_FALSE;
             }
@@ -3363,6 +3489,7 @@ static int init_ws_service(isapi_private_data_t * private_data,
         if (e->session_path) {
             s->extension.session_path = jk_pool_strdup(s->pool, e->session_path);
             if (!s->extension.session_path) {
+                uri_worker_map_release(uw_map, map_index);
                 JK_TRACE_EXIT(l);
                 return JK_FALSE;
             }
@@ -3373,12 +3500,14 @@ static int init_ws_service(isapi_private_data_t * private_data,
         if (e->session_cookie_path) {
             s->extension.session_cookie_path = jk_pool_strdup(s->pool, e->session_cookie_path);
             if (!s->extension.session_cookie_path) {
+                uri_worker_map_release(uw_map, map_index);
                 JK_TRACE_EXIT(l);
                 return JK_FALSE;
             }
         }
 
     }
+    uri_worker_map_release(uw_map, map_index);
 
     s->uw_map = uw_map;
     /*
@@ -3512,8 +3641,10 @@ static int init_ws_service(isapi_private_data_t * private_data,
 #endif
 
             if (!strnicmp(tmp, URI_HEADER_NAME, strlen(URI_HEADER_NAME)) ||
+                !strnicmp(tmp, ORIGINAL_URI_HEADER_NAME, strlen(ORIGINAL_URI_HEADER_NAME)) ||
                 !strnicmp(tmp, WORKER_HEADER_NAME, strlen(WORKER_HEADER_NAME)) ||
                 !strnicmp(tmp, WORKER_HEADER_INDEX, strlen(WORKER_HEADER_INDEX)) ||
+                !strnicmp(tmp, WORKER_HEADER_GENERATION, strlen(WORKER_HEADER_GENERATION)) ||
                 !strnicmp(tmp, QUERY_HEADER_NAME, strlen(QUERY_HEADER_NAME)) ||
                 !strnicmp(tmp, REQUEST_ID_HEADER_NAME, strlen(REQUEST_ID_HEADER_NAME))) {
                 /* Skip redirector headers */

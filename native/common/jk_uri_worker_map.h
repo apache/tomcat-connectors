@@ -162,6 +162,14 @@ struct jk_uri_worker_map
     /* NoMap Number */
     unsigned int nosize[2];
 
+    /* Number of readers currently using each map. Protected by cs. */
+    unsigned int readers[2];
+
+    /* Generation of each map. Every map that becomes the current map has a
+     * different generation. Only changed for a map that has no readers.
+     */
+    unsigned int generation[2];
+
     /* Dynamic config support */
 
     JK_CRIT_SEC cs;
@@ -198,6 +206,17 @@ int uri_worker_map_open(jk_uri_worker_map_t *uw_map,
 
 void uri_worker_map_switch(jk_uri_worker_map_t *uw_map, jk_log_context_t *log_ctx);
 
+/* Mark the current map as in use and return the index of that map. Until it
+ * is released, neither that map nor the map that is current at any later
+ * point will be freed. Callers that use the results of a lookup after the
+ * lookup returns must hold a reference until they have finished with, or
+ * copied, those results. Returns -1 if there is no map.
+ */
+int uri_worker_map_acquire(jk_uri_worker_map_t *uw_map);
+
+/* Release a map previously marked as in use by uri_worker_map_acquire(). */
+void uri_worker_map_release(jk_uri_worker_map_t *uw_map, int index);
+
 void uri_worker_map_ext(jk_uri_worker_map_t *uw_map, jk_log_context_t *log_ctx);
 
 int uri_worker_map_add(jk_uri_worker_map_t *uw_map,
@@ -207,10 +226,17 @@ int uri_worker_map_add(jk_uri_worker_map_t *uw_map,
 const char *map_uri_to_worker_ext(jk_uri_worker_map_t *uw_map,
                                   const char *uri, const char *vhost,
                                   rule_extension_t **extensions,
-                                  int *index,
+                                  int *index, unsigned int *generation,
                                   jk_log_context_t *log_ctx);
 
+/* Get the extensions for the rule at the given index in the map with the
+ * given generation, as provided by map_uri_to_worker_ext(). The caller must
+ * hold the reference to the map identified by map_index. Returns NULL if
+ * that map is not the map the index was obtained from.
+ */
 rule_extension_t *get_uri_to_worker_ext(jk_uri_worker_map_t *uw_map,
+                                        int map_index,
+                                        unsigned int generation,
                                         int index);
 
 int uri_worker_map_load(jk_uri_worker_map_t *uw_map,

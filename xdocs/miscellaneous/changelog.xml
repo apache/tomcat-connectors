@@ -76,6 +76,12 @@
         form for the platform before testing for <code>WEB-INF</code>,
         <code>META-INF</code> and WAR files. (markt)
       </fix>
+      <fix>
+        Copy the worker name and rule extensions to the request when a request
+        is mapped to a worker so that the request does not retain references to
+        URI mapping rules that may be reloaded while the request is in progress.
+        (markt)
+      </fix>
     </changelog>
   </subsection>
   <subsection name="IIS">
@@ -87,6 +93,14 @@
       <fix>
         Add various missing allocation checks and fix a memory leak in rewrite
         processing. (markt)
+      </fix>
+      <fix>
+        Do not apply the rule extensions from a different URI mapping rule if
+        the rules are reloaded from the mount file between the plugin mapping a
+        request to a worker and the plugin processing that request. If the rules
+        have been reloaded, the look up is repeated, using the URI before any
+        rewrite, and the rule extensions are only used if the request is still
+        mapped to the same worker. (markt)
       </fix>
       <update>
         Add PCRE2 support. (rjung)
@@ -142,6 +156,17 @@
         Status: Fix a crash when using the status worker to change the
         <code>max_packet_size</code> of an AJP worker that is not a member of a
         load balancer. (markt)
+      </fix>
+      <fix>
+        Do not free the previous set of URI mapping rules as soon as the rules
+        are reloaded from the mount file since requests that are in progress
+        may still be using them. The previous set of rules is now retained until
+        the next reload and a reload is delayed while the rules it would replace
+        are still in use. Each look up now uses a single set of rules even if
+        the rules are reloaded while it is in progress. If the mount file cannot
+        be loaded, continue to use the current rules. The Apache module and the
+        IIS plugin hold a reference to the rules until they have copied the
+        result of a look up. (markt)
       </fix>
     </changelog>
   </subsection>
