@@ -168,6 +168,13 @@
         IIS plugin hold a reference to the rules until they have copied the
         result of a look up. (markt)
       </fix>
+      <fix>
+        URI patterns that do not contain wild cards are now case sensitive on
+        Windows. This aligns them with URI patterns that contain wild cards,
+        with other platforms and with the documentation. On Windows, a request
+        that differs from such a pattern only by case is no longer mapped to
+        the worker. (markt)
+      </fix>
     </changelog>
   </subsection>
   <subsection name="Docs">

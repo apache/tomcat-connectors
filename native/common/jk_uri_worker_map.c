@@ -30,14 +30,6 @@
 #include "jk_worker.h"
 #include "jk_lb_worker.h"
 
-#ifdef WIN32
-#define JK_STRCMP   strcasecmp
-#define JK_STRNCMP  strnicmp
-#else
-#define JK_STRCMP   strcmp
-#define JK_STRNCMP  strncmp
-#endif
-
 #define JK_UWMAP_EXTENSION_REPLY_TIMEOUT       "reply_timeout="
 #define JK_UWMAP_EXTENSION_STICKY_IGNORE       "sticky_ignore="
 #define JK_UWMAP_EXTENSION_STATELESS           "stateless="
@@ -1079,13 +1071,7 @@ static int find_match(jk_uri_worker_map_t *uw_map,
 
         if (uwr->match_type & MATCH_TYPE_WILDCHAR_PATH) {
             /* Map is already sorted by context_len */
-            if (jk_wildchar_match(url, uwr->context,
-#ifdef WIN32
-                                  0
-#else
-                                  0
-#endif
-                                   ) == 0) {
+            if (jk_wildchar_match(url, uwr->context, 0) == 0) {
                     if (JK_IS_DEBUG_LEVEL(l))
                         jk_log(l, JK_LOG_DEBUG,
                                "Found a wildchar match '%s=%s'",
@@ -1094,7 +1080,7 @@ static int find_match(jk_uri_worker_map_t *uw_map,
                     return i;
              }
         }
-        else if (JK_STRNCMP(uwr->context, url, uwr->context_len) == 0) {
+        else if (strncmp(uwr->context, url, uwr->context_len) == 0) {
             if (strlen(url) == uwr->context_len) {
                 if (JK_IS_DEBUG_LEVEL(l))
                     jk_log(l, JK_LOG_DEBUG,
@@ -1133,13 +1119,7 @@ static int is_nomatch(jk_uri_worker_map_t *uw_map,
             continue;
         if (uwr->match_type & MATCH_TYPE_WILDCHAR_PATH) {
             /* Map is already sorted by context_len */
-            if (jk_wildchar_match(uri, uwr->context,
-#ifdef WIN32
-                                  0
-#else
-                                  0
-#endif
-                                   ) == 0) {
+            if (jk_wildchar_match(uri, uwr->context, 0) == 0) {
                     if (JK_IS_DEBUG_LEVEL(l))
                         jk_log(l, JK_LOG_DEBUG,
                                "Found a wildchar no match '%s=%s' source '%s'",
@@ -1149,7 +1129,7 @@ static int is_nomatch(jk_uri_worker_map_t *uw_map,
                     return JK_TRUE;
              }
         }
-        else if (JK_STRNCMP(uwr->context, uri, uwr->context_len) == 0) {
+        else if (strncmp(uwr->context, uri, uwr->context_len) == 0) {
             if (strlen(uri) == uwr->context_len) {
                 if (JK_IS_DEBUG_LEVEL(l))
                     jk_log(l, JK_LOG_DEBUG,
