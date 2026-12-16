@@ -79,14 +79,14 @@ jobs:
       run: |
         echo on
         sudo apt-get update
-        sudo apt-get install apache2-dev
-        cd native
-        echo "libtool --version:"
-        libtool --version
+        sudo apt-get install apache2-dev libtool
         echo "installed packages:"
         dpkg -l | sort
         echo "apt search libtool:"
         apt search libtool
+        echo "libtool --version:"
+        libtool --version
+        cd native
         sh buildconf.sh
         ./configure --with-apxs=/usr/bin/apxs2
         make
