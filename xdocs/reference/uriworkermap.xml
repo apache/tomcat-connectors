@@ -354,7 +354,8 @@ the exclusion rule must be used
 </p>
 <p>
 The host name is the name provided by IIS for the request and is not case
-sensitive. It may contain the wild card characters '*' and '?'. If the request
+sensitive. Any trailing dots in the host name, as used in the fully qualified
+form of a host name, are ignored. It may contain the wild card characters '*' and '?'. If the request
 was not received on port 80 or port 443, the host name must be followed by a
 colon and the port, for example <code>//www.foo.org:8080/myapp/*</code>. The
 rules for a virtual host are only ever compared to requests for that virtual

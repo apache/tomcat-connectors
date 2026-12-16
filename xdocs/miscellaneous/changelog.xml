@@ -107,7 +107,8 @@
         has changed from <code>/host/uri</code> to <code>//host/uri</code>. The
         host and the URI are now matched separately so the host can no longer
         match part of a rule that is not specific to a virtual host. The host
-        name is no longer case sensitive. Rules that use the previous syntax,
+        name is no longer case sensitive and any trailing dots are ignored.
+        Rules that use the previous syntax,
         including exclusion rules, are now treated as rules that are not
         specific to a virtual host and must be updated. (markt)
       </update>

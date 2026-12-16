@@ -127,6 +127,33 @@ static int worker_count_context_uri_tokens(const char * context)
     return count;
 }
 
+/* Remove any trailing dots from the name part of a host of the form
+ * name[:port] so that the fully qualified form of a host name, which ends
+ * with a dot, is treated in the same way as the usual form. Returns the
+ * length of the name part of the result.
+ */
+static size_t normalize_host(char *host)
+{
+    size_t len = strlen(host);
+    size_t name_len = len;
+    size_t end;
+
+    /* Find the optional port */
+    end = len;
+    while (end > 0 && host[end - 1] >= '0' && host[end - 1] <= '9')
+        end--;
+    if (end > 0 && end < len && host[end - 1] == ':')
+        name_len = end - 1;
+
+    end = name_len;
+    while (end > 0 && host[end - 1] == '.')
+        end--;
+    if (end != name_len)
+        memmove(host + end, host + name_len, len - name_len + 1);
+
+    return end;
+}
+
 /* A host that contains wild cards is less specific than one that does not. */
 static int worker_host_has_wildchar(const char *host)
 {
@@ -941,6 +968,13 @@ int uri_worker_map_add(jk_uri_worker_map_t *uw_map,
             }
             memcpy(host, uri + 2, host_len);
             host[host_len] = '\0';
+            if (!normalize_host(host)) {
+                jk_log(l, JK_LOG_ERROR,
+                       "invalid virtual host rule '%s': no host name",
+                       uri);
+                JK_TRACE_EXIT(l);
+                return JK_FALSE;
+            }
         }
         parse_rule_extensions(w, &uwr->extensions, l);
         uwr->source_type = source_type;
@@ -1247,6 +1281,7 @@ const char *map_uri_to_worker_ext(jk_uri_worker_map_t *uw_map,
     int map_index;
     const char *worker_name = NULL;
     char  url[JK_MAX_URI_LEN+1];
+    char  hostbuf[JK_MAX_URI_LEN+1];
 
     JK_TRACE_ENTER(l);
 
@@ -1289,13 +1324,23 @@ const char *map_uri_to_worker_ext(jk_uri_worker_map_t *uw_map,
      * are specific to that vhost (IIS only). The vhost is never combined
      * with the uri since the vhost is provided by the client and must not
      * be able to match any part of a rule that is not specific to a vhost.
-     * A leading '/' is permitted for compatibility.
+     * A leading '/' is permitted for compatibility. Trailing dots in the
+     * host name are ignored.
      */
     if (vhost) {
         if (*vhost == '/')
             vhost++;
-        if (*vhost)
-            host = vhost;
+        if (strlen(vhost) > JK_MAX_URI_LEN) {
+            jk_log(l, JK_LOG_WARNING,
+                   "Host %s for URI %s is invalid and the URI will not be"
+                   " mapped. It must be smaller than %d chars",
+                   vhost, uri, JK_MAX_URI_LEN);
+            JK_TRACE_EXIT(l);
+            return NULL;
+        }
+        strcpy(hostbuf, vhost);
+        if (normalize_host(hostbuf))
+            host = hostbuf;
     }
     /* Make the copy of the provided uri, check length
      * and look for potentially unsafe constructs
