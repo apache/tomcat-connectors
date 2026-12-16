@@ -193,6 +193,12 @@
         result of a look up. (markt)
       </fix>
       <fix>
+        AJP: Treat a failure to allocate memory for the response headers as an
+        error rather than continuing without the headers. Reject a response
+        that claims to contain more headers than could be present in the
+        packet before allocating memory for them. (markt)
+      </fix>
+      <fix>
         URI patterns that do not contain wild cards are now case sensitive on
         Windows. This aligns them with URI patterns that contain wild cards,
         with other platforms and with the documentation. On Windows, a request
