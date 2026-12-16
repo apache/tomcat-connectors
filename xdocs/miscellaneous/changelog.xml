@@ -193,6 +193,11 @@
         result of a look up. (markt)
       </fix>
       <fix>
+        AJP: Reject a request if any string that would be sent to Tomcat, such
+        as a request header value, is too long to be sent in an AJP message
+        rather than sending only part of the string. (markt)
+      </fix>
+      <fix>
         AJP: Treat a failure to allocate memory for the response headers as an
         error rather than continuing without the headers. Reject a response
         that claims to contain more headers than could be present in the

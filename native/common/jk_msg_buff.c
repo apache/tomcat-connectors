@@ -168,6 +168,7 @@ int jk_b_append_asciistring(jk_msg_buf_t *msg, const char *param)
 
 int jk_b_append_string(jk_msg_buf_t *msg, const char *param)
 {
+    size_t param_len;
     unsigned short len;
 
     if (!param) {
@@ -175,7 +176,15 @@ int jk_b_append_string(jk_msg_buf_t *msg, const char *param)
         return 0;
     }
 
-    len = (unsigned short)strlen(param);
+    /* The length is sent as an unsigned 16 bit value and 0xFFFF is reserved
+     * to indicate NULL. A longer string must be rejected rather than sent
+     * with a length that is not the length of the string.
+     */
+    param_len = strlen(param);
+    if (param_len > 0xFFFE) {
+        return -1;
+    }
+    len = (unsigned short)param_len;
     if (msg->len + len + 3 > msg->maxlen) {
         return -1;
     }
