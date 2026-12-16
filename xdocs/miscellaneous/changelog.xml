@@ -219,6 +219,10 @@
         that differs from such a pattern only by case is no longer mapped to
         the worker. (markt)
       </fix>
+      <fix>
+        Log a truncated message, rather than no message, when a log message is
+        too long for the log buffer on Windows. (markt)
+      </fix>
     </changelog>
   </subsection>
   <subsection name="Docs">

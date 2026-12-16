@@ -818,8 +818,9 @@ int jk_log(jk_log_context_t *log_ctx,
         rc = vsnprintf(buf + used, usable_size - used, fmt, args);
         va_end(args);
         /* Depending on the snprintf implementation used,
-         * "rc == usable_size - used" can indicate not enough space in buffer */
-        if (rc < usable_size - used) {
+         * "rc == usable_size - used" or a negative value can indicate not
+         * enough space in buffer */
+        if (rc >= 0 && rc < usable_size - used) {
             used += rc;
         }
         else {
