@@ -35,21 +35,21 @@ else
 echo "buildconf: autoconf version $ac_version (ok)"
 fi
 
-ac_version=`${LIBTOOL:-libtool} --version 2>/dev/null|sed -e 's/^[^0-9]*//;s/[a-z]* *$//;s/(.*//;q'`
-if test -z "$ac_version"; then
+lt_version=`${LIBTOOL:-libtool} --version 2>/dev/null|sed -e 's/^[^0-9]*//;s/[a-z]* *$//;s/(.*//;q'`
+if test -z "$lt_version"; then
 echo "buildconf: libtool not found."
 echo "           You need libtool version 1.4 or newer installed"
 echo "           to build mod_jk from version control."
 exit 1
 fi
-IFS=.; set $ac_version; IFS=' '
+IFS=.; set $lt_version; IFS=' '
 if test "$1" = "1" -a "$2" -lt "4" || test "$1" -lt "1"; then
-echo "buildconf: libtool version $ac_version found."
+echo "buildconf: libtool version $lt_version found."
 echo "           You need libtool version 1.4 or newer installed"
 echo "           to build mod_jk from version control."
 exit 1
 else
-echo "buildconf: libtool  version $ac_version (ok)"
+echo "buildconf: libtool  version $lt_version (ok)"
 fi
 
 exit 0
