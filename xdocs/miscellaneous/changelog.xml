@@ -138,6 +138,11 @@
         the domain is used as the session route. The route was read from memory
         that was no longer valid. (markt)
       </fix>
+      <fix>
+        Status: Fix a crash when using the status worker to change the
+        <code>max_packet_size</code> of an AJP worker that is not a member of a
+        load balancer. (markt)
+      </fix>
     </changelog>
   </subsection>
   <subsection name="Docs">

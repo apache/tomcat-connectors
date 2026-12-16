@@ -3630,7 +3630,8 @@ static int commit_member(jk_ws_service_t *s,
                            AJP13_DEF_PACKET_SIZE, AJP13_MAX_PACKET_SIZE, AJP13_PACKET_SIZE_ALIGN,
                            &aw->max_packet_size, lb_name, l)) {
         *side_effect |= JK_STATUS_NEEDS_PUSH;
-        if (aw->max_packet_size > lb->max_packet_size) {
+        /* lb is NULL if the worker is not a member of a load balancer */
+        if (lb && aw->max_packet_size > lb->max_packet_size) {
             lb->max_packet_size = aw->max_packet_size;
         }
     }
