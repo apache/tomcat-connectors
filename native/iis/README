@@ -12,9 +12,10 @@ To build the ISAPI redirector you will need to create the following build
 environment:
 
 - Git client
-- Mladen's Custom Microsoft Compiler Toolkit Compilation  
-    https://github.com/mturk/cmsc/releases/tag/v15.0.47
-    download cmsc-15.0_47-win7-x86_x64.zip and unzip in C:
+- Microsoft Visual Studio with the "Desktop development with C++" workload
+  (MSVC compiler, nmake and the Windows SDK). The commands below assume
+  Visual Studio 18 Enterprise installed in the default location. Adjust the
+  path to vcvarsall.bat for other versions or editions.
 
 
 BUILDING
@@ -26,18 +27,33 @@ Obtain the source code:
   cd tomcat-connectors\native\iis
 
 
-Build  isapi_redirector.dll:
+Build isapi_redirect.dll:
 
-    c:\cmsc-15.0_47\setenv.bat x86
-    nmake -f Makefile.vc
+    set VCVARS="C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+
+    call %VCVARS% x86
+    nmake -f Makefile.vc CPU=X86 STATIC_CRT=Hybrid
 
     open new cmd.exe
 
-    c:\cmsc-15.0_47\setenv.bat x64
-    nmake -f Makefile.vc
+    call %VCVARS% x64
+    nmake -f Makefile.vc CPU=X64 STATIC_CRT=Hybrid
+
+CPU must match the architecture passed to vcvarsall.bat. If CPU is not
+specified, it defaults to the architecture of the build host rather than that
+of the selected compiler.
+
+STATIC_CRT=Hybrid links the Visual C++ runtime statically and the Universal
+CRT dynamically so the DLL does not depend on the Visual C++ redistributable.
+This is the configuration used for the CI builds. Do not mix objects built
+with different STATIC_CRT settings. If the setting is changed, clean first:
+
+    nmake -f Makefile.vc CPU=X64 clean
+
+The bundled PCRE2 library is built automatically as part of the build.
 
 Tomcat isapi_redirect DLLs may then be found in
-    tomcat-connectors\native\iis\[x86|x64]_RELEASE
+    tomcat-connectors\native\iis\WIN10_[X86|X64]_DLL_RELEASE
 
 
 
@@ -51,22 +67,22 @@ Construct the binary distributions
   copy ..\LICENSE tomcat-connectors-%VER%-windows-i386-iis\
   copy ..\NOTICE tomcat-connectors-%VER%-windows-i386-iis\
   copy README tomcat-connectors-%VER%-windows-i386-iis\
-  copy x86_RELEASE\isapi_redirect.dll tomcat-connectors-%VER%-windows-i386-iis\
+  copy WIN10_X86_DLL_RELEASE\isapi_redirect.dll tomcat-connectors-%VER%-windows-i386-iis\
   mkdir tomcat-connectors-%VER%-windows-x86_64-iis
   copy ..\LICENSE tomcat-connectors-%VER%-windows-x86_64-iis\
   copy ..\NOTICE tomcat-connectors-%VER%-windows-x86_64-iis\
   copy README tomcat-connectors-%VER%-windows-x86_64-iis\
-  copy x64_RELEASE\isapi_redirect.dll tomcat-connectors-%VER%-windows-x86_64-iis\
+  copy WIN10_X64_DLL_RELEASE\isapi_redirect.dll tomcat-connectors-%VER%-windows-x86_64-iis\
   mkdir tomcat-connectors-%VER%-windows-i386-symbols
   copy ..\LICENSE tomcat-connectors-%VER%-windows-i386-symbols
   copy ..\NOTICE tomcat-connectors-%VER%-windows-i386-symbols
   copy README tomcat-connectors-%VER%-windows-i386-symbols\
-  copy x86_RELEASE\isapi_redirect.pdb tomcat-connectors-%VER%-windows-i386-symbols\
+  copy WIN10_X86_DLL_RELEASE\isapi_redirect.pdb tomcat-connectors-%VER%-windows-i386-symbols\
   mkdir tomcat-connectors-%VER%-windows-x86_64-symbols
   copy ..\LICENSE tomcat-connectors-%VER%-windows-x86_64-symbols
   copy ..\NOTICE tomcat-connectors-%VER%-windows-x86_64-symbols
   copy README tomcat-connectors-%VER%-windows-x86_64-symbols\
-  copy x64_RELEASE\isapi_redirect.pdb tomcat-connectors-%VER%-windows-x86_64-symbols\
+  copy WIN10_X64_DLL_RELEASE\isapi_redirect.pdb tomcat-connectors-%VER%-windows-x86_64-symbols\
   SET JAVA_HOME=C:\Program Files\Java\jdk1.7.0_71   
   set PATH=%PATH%;%JAVA_HOME%\bin
   cd tomcat-connectors-%VER%-windows-i386-iis

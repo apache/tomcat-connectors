@@ -542,8 +542,11 @@ More information on using and configuring workers in the
 
 <section name="Building the ISAPI redirector">
 <p>
-To build the ISAPI redirector you will need Mladen's Custom Microsoft Compiler.
-The remainder of this document assumes this installed to c:\cmsc.
+To build the ISAPI redirector you will need Microsoft Visual Studio with the
+"Desktop development with C++" workload (MSVC compiler, nmake and the Windows
+SDK). The remainder of this document assumes Visual Studio 18 Enterprise
+installed in the default location. Adjust the path to vcvarsall.bat for other
+versions or editions.
 </p>
 <p>
 The steps to build the ISAPI redirector are:
@@ -555,18 +558,38 @@ Download the sources as a zip file and unpack it.
 Change directory to the ISAPI redirector source directory.
 </li>
 <li>
-<source>c:\cmsc\setenv.bat x86
-nmake -f Makefile.vc
-c:\cmsc\setenv.bat x64
-nmake -f Makefile.vc
+For a 32-bit build:
+<source>set VCVARS="C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+call %VCVARS% x86
+nmake -f Makefile.vc CPU=X86 STATIC_CRT=Hybrid
+</source>
+</li>
+<li>
+For a 64-bit build, open a new command prompt and use:
+<source>set VCVARS="C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+call %VCVARS% x64
+nmake -f Makefile.vc CPU=X64 STATIC_CRT=Hybrid
 </source>
 </li>
 </ul>
 </p>
 <p>
+<code>CPU</code> must match the architecture passed to vcvarsall.bat. If
+<code>CPU</code> is not specified, it defaults to the architecture of the build
+host rather than that of the selected compiler.
+</p>
+<p>
+<code>STATIC_CRT=Hybrid</code> links the Visual C++ runtime statically and the
+Universal CRT dynamically so the DLL does not depend on the Visual C++
+redistributable. Do not mix objects built with different
+<code>STATIC_CRT</code> settings. If the setting is changed, run the
+<code>clean</code> target first. The bundled PCRE2 library is built
+automatically as part of the build.
+</p>
+<p>
 The resulting file isapi_redirect.dll (and the debug symbol file
-isapi_redirect.pdb) is located in the "x86_RELEASE" or "x64_RELEASE"
-sub directory.
+isapi_redirect.pdb) is located in the "WIN10_X86_DLL_RELEASE" or
+"WIN10_X64_DLL_RELEASE" sub directory.
 </p>
 </section>
 
