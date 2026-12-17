@@ -56,7 +56,6 @@ usage() {
     echo "        -d: package from local directory"
     echo "        -o: owner used for creating tar archive"
     echo "        -g: group used for creating tar archive"
-    echo "        -p: GNU PG passphrrase used for signing"
     echo "        -k: ID of GNU PG key to use for signing"
 }
 
@@ -78,7 +77,7 @@ copy_files() {
 txtgen=n
 conflict=0
 rev_allowed=0
-while getopts :R:v:t:r:b:d:p:k:o:g:Tfh c
+while getopts :R:v:t:r:b:d:k:o:g:Tfh c
 do
     case $c in
     R)         repos=$OPTARG;;
@@ -87,7 +86,6 @@ do
                conflict=$(($conflict+1));;
     r)         revision=$OPTARG;;
     k)         SIGN_OPTS="--default-key=$OPTARG $SIGN_OPTS";;
-    p)         SIGN_OPTS="--passphrase=$OPTARG $SIGN_OPTS";;
     o)         JK_OWNER=$OPTARG;;
     g)         JK_GROUP=$OPTARG;;
     b)         branch=$OPTARG

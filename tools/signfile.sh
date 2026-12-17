@@ -28,10 +28,6 @@ do
             gpgopts="$gpgopts --default-key $a"
             shift
         ;;
-        --passphrase=*  )
-            gpgopts="$gpgopts --passphrase $a"
-            shift
-        ;;
         * )
             break
         ;;

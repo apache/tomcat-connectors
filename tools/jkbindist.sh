@@ -31,17 +31,15 @@ usage() {
     echo "        -w: package for web server"
     echo "        -o: Operating System"
     echo "        -a: Architecture"
-    echo "        -p: GNU PG passphrrase used for signing"
     echo "        -k: ID of GNU PG key to use for signing"
 }
 
-while getopts :v:w:o:a:p:k: c
+while getopts :v:w:o:a:k: c
 do
     case $c in
     v)         version=$OPTARG;;
     w)         websrv=$OPTARG;;
     k)         sign="--default-key=$OPTARG $sign";;
-    p)         sign="--passphrase=$OPTARG $sign";;
     o)         opsys=$OPTARG;;
     a)         arch=$OPTARG;;
     \:)        usage
