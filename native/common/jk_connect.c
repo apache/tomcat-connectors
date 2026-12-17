@@ -37,11 +37,7 @@
 static apr_pool_t *jk_apr_pool = NULL;
 #endif
 
-#ifdef HAVE_SYS_FILIO_H
-/* FIONREAD on Solaris et al. */
-#include <sys/filio.h>
-#endif
-#ifdef HAVE_POLL_H
+#ifdef HAVE_POLL
 /* Use poll instead select */
 #include <poll.h>
 #endif
@@ -230,7 +226,7 @@ static int nb_connect(jk_sock_t sd, jk_sockaddr_t *addr, jk_sockaddr_t *source,
     JK_TRACE_EXIT(l);
     return 0;
 }
-#elif defined(HAVE_POLL_H)
+#elif defined(HAVE_POLL)
 /* POSIX implementation using poll(2) */
 /** Non-blocking socket connect
  * @param sd       socket to connect

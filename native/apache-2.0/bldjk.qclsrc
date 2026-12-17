@@ -87,7 +87,7 @@ CRTCMOD MODULE(MOD_JK/JK_CONNECT) +
     SRCSTMF('/home/apache/jk/native/common/jk_connect.c') +
     DEFINE('AS400' 'HAVE_APR' '_XOPEN_SOURCE=520' +
            'USE_APACHE_MD5' '_REENTRANT' 'USE_SO_RCVTIMEO' +
-           'USE_SO_SNDTIMEO' ) +
+           'USE_SO_SNDTIMEO' 'HAVE_POLL') +
     TEXT('jk_connect.c') +
     OPTIMIZE(40) +
     LOCALETYPE(*LOCALE) +

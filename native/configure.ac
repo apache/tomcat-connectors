@@ -297,9 +297,6 @@ AC_CHECK_FUNC(flock, AC_DEFINE(HAVE_FLOCK,1,[Have flock()]))
 dnl check for -lsocket library
 AC_CHECK_LIB(socket, setsockopt, [LIBS="$LIBS -lsocket"])
 
-dnl check for filio.h used on Solaris to define FIONREAD ioctl.
-AC_CHECK_HEADERS(sys/filio.h)
-
 AC_DEFUN([JK_CHECK_SETSOCKOPT], [
 AC_MSG_CHECKING(whether to use $1 with setsockopt())
 AC_TRY_RUN([
