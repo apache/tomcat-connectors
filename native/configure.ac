@@ -382,10 +382,11 @@ esac
 	JK_CHECK_SOCKOPT(SOCK_CLOEXEC)
 ])
 
-dnl check for poll.h header
-AC_CHECK_HEADERS(poll.h)
-dnl check for poll function
-AC_CHECK_FUNC(poll, AC_DEFINE(HAVE_POLL,1,[Have poll()]))
+dnl check for poll.h header (required)
+AC_CHECK_HEADERS(poll.h, [], [AC_MSG_ERROR([poll.h is required])])
+dnl check for poll function (required)
+AC_CHECK_FUNC(poll, AC_DEFINE(HAVE_POLL,1,[Have poll()]),
+              [AC_MSG_ERROR([poll() is required])])
 dnl check for netinet/in.h header
 AC_CHECK_HEADERS(netinet/in.h)
 dnl check for netdb.h header

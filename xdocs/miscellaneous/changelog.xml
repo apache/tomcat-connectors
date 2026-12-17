@@ -202,6 +202,12 @@
         IIS plugin hold a reference to the rules until they have copied the
         result of a look up. (markt)
       </fix>
+      <update>
+        <code>poll()</code> is now required on all platforms other than
+        Windows. The alternative code that used <code>select()</code> on
+        platforms without <code>poll()</code>, which could not safely be used
+        with more than 1024 open files, has been removed. (markt)
+      </update>
       <fix>
         AJP: Do not use the worker after it has been freed when logging a
         failure to allocate shared memory for the worker. (markt)

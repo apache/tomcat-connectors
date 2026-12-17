@@ -298,80 +298,7 @@ static int nb_connect(jk_sock_t sd, jk_sockaddr_t *addr, jk_sockaddr_t *source,
 }
 
 #else
-/* POSIX implementation using select(2) */
-/** Non-blocking socket connect
- * @param sd       socket to connect
- * @param addr     address to connect to
- * @param source   optional source address
- * @param timeout  connect timeout in seconds
- *                 (<=0: no timeout=blocking)
- * @param l        log context
- * @return         -1: some kind of error occured
- *                 0: success
- */
-static int nb_connect(jk_sock_t sd, jk_sockaddr_t *addr, jk_sockaddr_t *source,
-                      int timeout, jk_log_context_t *l)
-{
-    int rc = 0;
-    char buf[64];
-
-    JK_TRACE_ENTER(l);
-
-    if (source != NULL) {
-        if (bind(sd, (const struct sockaddr *)&source->sa.sin, source->salen)) {
-            JK_GET_SOCKET_ERRNO();
-            jk_log(l, JK_LOG_ERROR,
-                   "error during source bind on socket %d [%s] (errno=%d)",
-                   sd, jk_dump_hinfo(source, buf, sizeof(buf)), errno);
-        }
-    }
-    if (timeout > 0) {
-        if (sononblock(sd)) {
-            JK_TRACE_EXIT(l);
-            return -1;
-        }
-    }
-    do {
-        rc = connect(sd, (const struct sockaddr *)&addr->sa.sin, addr->salen);
-    } while (rc == -1 && errno == EINTR);
-
-    if ((rc == -1) && (errno == EINPROGRESS || errno == EALREADY)
-                   && (timeout > 0)) {
-        fd_set wfdset;
-        struct timeval tv;
-        socklen_t rclen = (socklen_t)sizeof(rc);
-
-        FD_ZERO(&wfdset);
-        FD_SET(sd, &wfdset);
-        tv.tv_sec = timeout / 1000;
-        tv.tv_usec = (timeout % 1000) * 1000;
-        rc = select(sd + 1, NULL, &wfdset, NULL, &tv);
-        if (rc <= 0) {
-            /* Save errno */
-            int err = errno;
-            soblock(sd);
-            errno = err;
-            JK_TRACE_EXIT(l);
-            return -1;
-        }
-        rc = 0;
-#ifdef SO_ERROR
-        if (!FD_ISSET(sd, &wfdset) ||
-            (getsockopt(sd, SOL_SOCKET, SO_ERROR,
-                        (char *)&rc, &rclen) < 0) || rc) {
-            if (rc)
-                errno = rc;
-            rc = -1;
-        }
-#endif /* SO_ERROR */
-    }
-    /* Not sure we can be already connected */
-    if (rc == -1 && errno == EISCONN)
-        rc = 0;
-    soblock(sd);
-    JK_TRACE_EXIT(l);
-    return rc;
-}
+#error "poll() is required on platforms other than Windows"
 #endif
 
 /** Clone a jk_sockaddr_t
@@ -1469,7 +1396,10 @@ int jk_is_input_event(jk_sock_t sd, int timeout, jk_log_context_t *l)
     JK_TRACE_EXIT(l);
     return JK_TRUE;
 }
-#else
+#elif defined(WIN32)
+/* Windows implementation using select(). On Windows an fd_set is a list of
+ * sockets so there is no limit on the value of the socket.
+ */
 int jk_is_input_event(jk_sock_t sd, int timeout, jk_log_context_t *l)
 {
     fd_set rset;
@@ -1497,11 +1427,7 @@ int jk_is_input_event(jk_sock_t sd, int timeout, jk_log_context_t *l)
                    sd, jk_dump_sinfo(sd, buf, sizeof(buf)), timeout);
         }
         /* Timeout. Set the errno to timeout */
-#if defined(WIN32)
         errno = WSAETIMEDOUT - WSABASEERR;
-#else
-        errno = ETIMEDOUT;
-#endif
         JK_TRACE_EXIT(l);
         return JK_FALSE;
     }
@@ -1520,6 +1446,8 @@ int jk_is_input_event(jk_sock_t sd, int timeout, jk_log_context_t *l)
     JK_TRACE_EXIT(l);
     return JK_TRUE;
 }
+#else
+#error "poll() is required on platforms other than Windows"
 #endif
 
 /** Test if a socket is still connected
@@ -1568,7 +1496,10 @@ int jk_is_socket_connected(jk_sock_t sd, jk_log_context_t *l)
     return JK_FALSE;
 }
 
-#else
+#elif defined(WIN32)
+/* Windows implementation using select(). On Windows an fd_set is a list of
+ * sockets so there is no limit on the value of the socket.
+ */
 int jk_is_socket_connected(jk_sock_t sd, jk_log_context_t *l)
 {
     fd_set fd;
@@ -1601,7 +1532,6 @@ int jk_is_socket_connected(jk_sock_t sd, jk_log_context_t *l)
         return JK_TRUE;
     }
     else if (rc == 1) {
-#if defined(WIN32)
         u_long nr;
         rc = ioctlsocket(sd, FIONREAD, &nr);
         if (rc == 0) {
@@ -1610,10 +1540,6 @@ int jk_is_socket_connected(jk_sock_t sd, jk_log_context_t *l)
             else
                 JK_GET_SOCKET_ERRNO();
         }
-#else
-        int nr;
-        rc = ioctl(sd, FIONREAD, (void*)&nr);
-#endif
         if (rc == 0 && nr != 0) {
             JK_TRACE_EXIT(l);
             return JK_TRUE;
@@ -1625,5 +1551,7 @@ int jk_is_socket_connected(jk_sock_t sd, jk_log_context_t *l)
     JK_TRACE_EXIT(l);
     return JK_FALSE;
 }
+#else
+#error "poll() is required on platforms other than Windows"
 #endif
 
