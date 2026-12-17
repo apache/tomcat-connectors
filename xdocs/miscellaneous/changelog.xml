@@ -138,6 +138,13 @@
         than allowing access to all users. Limit the time spent waiting for
         this mutex to 60 seconds. (markt)
       </fix>
+      <fix>
+        Correct the look up of the reason phrase, title and description for an
+        HTTP status code so that it stops at the end of the table of known
+        status codes. Previously, a status code greater than 505 caused the
+        look up to read beyond the end of the table which could trigger a
+        crash. (markt)
+      </fix>
     </changelog>
   </subsection>
   <subsection name="Common">

@@ -721,7 +721,7 @@ static const char *status_reason(int status)
     struct error_reasons *r;
 
     r = error_reasons;
-    while (r->status <= status) {
+    while (r->status != 0 && r->status <= status) {
         if (r->status == status)
             return r->reason;
         else
@@ -735,7 +735,7 @@ static const char *status_title(int status)
     struct error_reasons *r;
 
     r = error_reasons;
-    while (r->status <= status) {
+    while (r->status != 0 && r->status <= status) {
         if (r->status == status) {
             if (r->title)
                 return r->title;
@@ -753,7 +753,7 @@ static const char *status_description(int status)
     struct error_reasons *r;
 
     r = error_reasons;
-    while (r->status <= status) {
+    while (r->status != 0 && r->status <= status) {
         if (r->status == status) {
             if (r->description)
                 return r->description;
