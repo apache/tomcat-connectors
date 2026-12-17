@@ -422,7 +422,7 @@ void jk_sleep(int ms)
 void jk_set_time_fmt(jk_logger_t *l, const char *jk_log_fmt)
 {
     if (l) {
-        char *s;
+        const char *s;
 
         if (!jk_log_fmt) {
 #ifndef NO_GETTIMEOFDAY
@@ -1884,7 +1884,7 @@ int jk_is_cmd_line_property(const char *prp_name)
 
 int jk_is_list_property(const char *prp_name)
 {
-    const char **props = &list_properties[0];
+    const char *const *props = &list_properties[0];
 
     while (*props) {
         if (jk_is_some_property(prp_name, *props, "."))
@@ -1896,7 +1896,7 @@ int jk_is_list_property(const char *prp_name)
 
 int jk_is_unique_property(const char *prp_name)
 {
-    const char **props = &unique_properties[0];
+    const char *const *props = &unique_properties[0];
 
     while (*props) {
         if (jk_is_some_property(prp_name, *props, "."))
@@ -1908,7 +1908,7 @@ int jk_is_unique_property(const char *prp_name)
 
 int jk_is_deprecated_property(const char *prp_name)
 {
-    const char **props = &deprecated_properties[0];
+    const char *const *props = &deprecated_properties[0];
 
     while (*props) {
         if (jk_is_some_property(prp_name, *props, "."))
@@ -1920,7 +1920,7 @@ int jk_is_deprecated_property(const char *prp_name)
 
 int jk_check_buffer_size()
 {
-    const char **props;
+    const char *const *props;
     size_t len = 0;
     size_t max_len = 0;
 
@@ -1940,7 +1940,7 @@ int jk_check_buffer_size()
  */
 int jk_is_valid_property(const char *prp_name)
 {
-    const char **props;
+    const char *const *props;
 
     /* Any property not starting with "worker." is "valid".
      * It is interpreted as the definition of a custom variable.

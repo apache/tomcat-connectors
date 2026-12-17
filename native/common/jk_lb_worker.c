@@ -846,7 +846,7 @@ static int find_best_bydomain(jk_ws_service_t *s,
     int candidate = -1;
     int activation;
     lb_sub_worker_t wr;
-    char *idpart = strchr(route_or_domain, '.');
+    const char *idpart = strchr(route_or_domain, '.');
     size_t domain_len = 0;
 
     if (idpart) {
