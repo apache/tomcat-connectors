@@ -285,7 +285,8 @@ void jk_ebcdic2ascii(char *src, char *dst);
 int jk_stat(const char *f, struct stat * statbuf);
 
 #if defined (WIN32)
-PSECURITY_ATTRIBUTES jk_get_sa_with_null_dacl(void);
+void jk_set_sa_group_sid(const char *sid);
+PSECURITY_ATTRIBUTES jk_get_sa_restricted(void);
 #endif
 
 #define jk_isspace(c)  (isspace(((unsigned char)(c))))

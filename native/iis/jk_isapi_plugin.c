@@ -492,6 +492,12 @@ static char ini_file_name[MAX_PATH];
 static char ini_mutex_name[MAX_PATH];
 static int using_ini_file = JK_FALSE;
 static HANDLE init_cs = NULL;
+/* Maximum time in milliseconds to wait for the initialisation mutex */
+#define INIT_CS_TIMEOUT 60000
+/* SID of the built-in IIS_IUSRS group that all IIS worker processes are
+ * members of
+ */
+#define IIS_IUSRS_SID "S-1-5-32-568"
 static volatile int is_inited = JK_FALSE;
 static volatile int is_mapread = JK_FALSE;
 static BOOL  dll_process_detach = FALSE;
@@ -1445,6 +1451,17 @@ static int JK_METHOD iis_done(jk_ws_service_t *s)
     return JK_TRUE;
 }
 
+/* Acquire the initialisation mutex. Returns FALSE if the mutex could not be
+ * acquired within INIT_CS_TIMEOUT in which case ReleaseMutex() must not be
+ * called.
+ */
+static BOOL acquire_init_cs(void)
+{
+    DWORD ws = WaitForSingleObject(init_cs, INIT_CS_TIMEOUT);
+
+    return ws == WAIT_OBJECT_0 || ws == WAIT_ABANDONED;
+}
+
 BOOL WINAPI GetFilterVersion(PHTTP_FILTER_VERSION pVer)
 {
     BOOL rv = TRUE;
@@ -1455,7 +1472,10 @@ BOOL WINAPI GetFilterVersion(PHTTP_FILTER_VERSION pVer)
     if (pVer->dwFilterVersion > http_filter_revision) {
         pVer->dwFilterVersion = http_filter_revision;
     }
-    WaitForSingleObject(init_cs, INFINITE);
+    if (!acquire_init_cs()) {
+        SetLastError(ERROR_TIMEOUT);
+        return FALSE;
+    }
     if (!is_inited) {
         rv = initialize_extension();
     }
@@ -2140,7 +2160,12 @@ DWORD WINAPI HttpFilterProc(PHTTP_FILTER_CONTEXT pfc,
                 }
             }
             if (!is_mapread) {
-                WaitForSingleObject(init_cs, INFINITE);
+                if (!acquire_init_cs()) {
+                    /* Fail this request. A later request will retry. */
+                    LeaveCriticalSection(&log_cs);
+                    SetLastError(ERROR_TIMEOUT);
+                    return SF_STATUS_REQ_ERROR;
+                }
                 if (!is_mapread)
                     is_mapread = init_jk(serverName);
                 ReleaseMutex(init_cs);
@@ -2185,7 +2210,10 @@ BOOL WINAPI GetExtensionVersion(HSE_VERSION_INFO * pVer)
     StringCbCopy(pVer->lpszExtensionDesc, HSE_MAX_EXT_DLL_NAME_LEN, (VERSION_STRING));
 
 
-    WaitForSingleObject(init_cs, INFINITE);
+    if (!acquire_init_cs()) {
+        SetLastError(ERROR_TIMEOUT);
+        return FALSE;
+    }
     if (!is_inited) {
         rv = initialize_extension();
     }
@@ -2237,7 +2265,14 @@ DWORD WINAPI HttpExtensionProc(LPEXTENSION_CONTROL_BLOCK lpEcb)
                 }
             }
             if (!is_mapread) {
-                WaitForSingleObject(init_cs, INFINITE);
+                if (!acquire_init_cs()) {
+                    /* Fail this request. A later request will retry. */
+                    LeaveCriticalSection(&log_cs);
+                    jk_log(l, JK_LOG_ERROR,
+                           "timeout waiting for initialisation mutex");
+                    JK_TRACE_EXIT(l);
+                    return HSE_STATUS_ERROR;
+                }
                 if (!is_mapread)
                     is_mapread = init_jk(serverName);
                 ReleaseMutex(init_cs);
@@ -2355,6 +2390,7 @@ BOOL WINAPI TerminateFilter(DWORD dwFlags)
 {
     jk_log_context_t log_ctx;
     jk_log_context_t *l = &log_ctx;
+    BOOL init_cs_acquired;
     UNREFERENCED_PARAMETER(dwFlags);
 
     l->logger = logger;
@@ -2380,7 +2416,8 @@ BOOL WINAPI TerminateFilter(DWORD dwFlags)
         LeaveCriticalSection(&log_cs);
         return TRUE;
     }
-    WaitForSingleObject(init_cs, INFINITE);
+    /* Shut down even if the mutex can not be acquired */
+    init_cs_acquired = acquire_init_cs();
     if (is_inited) {
         is_inited = JK_FALSE;
         jk_log(l, JK_LOG_INFO, "%s stopping", (FULL_VERSION_STRING));
@@ -2417,7 +2454,8 @@ BOOL WINAPI TerminateFilter(DWORD dwFlags)
             jk_close_file_logger(&logger);
         }
     }
-    ReleaseMutex(init_cs);
+    if (init_cs_acquired)
+        ReleaseMutex(init_cs);
     LeaveCriticalSection(&log_cs);
     return TRUE;
 }
@@ -2504,7 +2542,11 @@ BOOL WINAPI DllMain(HINSTANCE hInst,    /* Instance Handle of the DLL           
                        WORKER_HEADER_GENERATION_BASE, hInst);
 
         InitializeCriticalSection(&log_cs);
-        init_cs = CreateMutex(jk_get_sa_with_null_dacl(), FALSE, ini_mutex_name);
+        /* The mutex and the shared memory may be shared between application
+         * pools that use different identities.
+         */
+        jk_set_sa_group_sid(IIS_IUSRS_SID);
+        init_cs = CreateMutex(jk_get_sa_restricted(), FALSE, ini_mutex_name);
         if (init_cs == NULL && GetLastError() == ERROR_ALREADY_EXISTS)
             init_cs = OpenMutex(MUTEX_ALL_ACCESS, FALSE, ini_mutex_name);
         if (init_cs == NULL)

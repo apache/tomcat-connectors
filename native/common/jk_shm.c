@@ -84,6 +84,15 @@ static jk_shm_t jk_shmem = { 0, 0, 0, 0, NULL, NULL, -1, -1, 0, NULL};
 #if defined (WIN32)
 static HANDLE jk_shm_map = NULL;
 static HANDLE jk_shm_hlock = NULL;
+/* Maximum time in milliseconds to wait for the shared memory mutex when
+ * opening the shared memory
+ */
+#define JK_SHM_OPEN_TIMEOUT 60000
+/* Maximum time in milliseconds to wait for the shared memory mutex at run
+ * time. The mutex is only ever held briefly and a request may need to lock
+ * the shared memory several times.
+ */
+#define JK_SHM_LOCK_TIMEOUT 5000
 #endif
 static int jk_shm_inited_cs = 0;
 
@@ -187,6 +196,26 @@ int jk_shm_calculate_size(jk_map_t *init_data, jk_log_context_t *l)
 }
 
 
+/* Number of bytes of the current shared memory mapping */
+static size_t jk_shm_maplen = 0;
+
+/* Check that the header values, which may have been written by another
+ * process, are consistent with the size of the mapping.
+ */
+static int jk_shm_hdr_valid(const jk_shm_header_t *hdr, size_t maplen,
+                            unsigned int size, unsigned int pos)
+{
+    if (maplen < JK_SHM_SLOT_SIZE)
+        return JK_FALSE;
+    if (memcmp(hdr->h.data.magic, shm_signature, JK_SHM_MAGIC_SIZ) != 0)
+        return JK_FALSE;
+    if (size > maplen - JK_SHM_SLOT_SIZE)
+        return JK_FALSE;
+    if (pos > size || (pos % JK_SHM_SLOT_SIZE) != 0)
+        return JK_FALSE;
+    return JK_TRUE;
+}
+
 #if defined (WIN32)
 
 /* Use plain memory */
@@ -231,7 +260,7 @@ int jk_shm_open(const char *fname, int sz, jk_log_context_t *l)
         }
         strcpy(lkname, shname);
         strncat(lkname, "_MUTEX", MAX_PATH - 1);
-        jk_shm_hlock = CreateMutex(jk_get_sa_with_null_dacl(), TRUE, lkname);
+        jk_shm_hlock = CreateMutex(jk_get_sa_restricted(), TRUE, lkname);
         if (jk_shm_hlock == NULL) {
             if (GetLastError() == ERROR_ALREADY_EXISTS) {
                 attached = 1;
@@ -249,9 +278,11 @@ int jk_shm_open(const char *fname, int sz, jk_log_context_t *l)
             return rc;
         }
         if (attached) {
-            DWORD ws = WaitForSingleObject(jk_shm_hlock, INFINITE);
-            if (ws == WAIT_FAILED) {
-                rc = GetLastError();
+            DWORD ws = WaitForSingleObject(jk_shm_hlock, JK_SHM_OPEN_TIMEOUT);
+            if (ws != WAIT_OBJECT_0 && ws != WAIT_ABANDONED) {
+                rc = (ws == WAIT_TIMEOUT) ? WAIT_TIMEOUT : GetLastError();
+                jk_log(l, JK_LOG_ERROR, "Failed to lock shared memory mutex %s with errno=%d",
+                       lkname, rc);
                 CloseHandle(jk_shm_hlock);
                 jk_shm_hlock = NULL;
                 JK_LEAVE_CS(&jk_shmem.cs);
@@ -268,11 +299,18 @@ int jk_shm_open(const char *fname, int sz, jk_log_context_t *l)
         if (jk_shm_map == NULL) {
             shmsz = jk_shmem.size;
             jk_shm_map = CreateFileMapping(INVALID_HANDLE_VALUE,
-                                           jk_get_sa_with_null_dacl(),
+                                           jk_get_sa_restricted(),
                                            PAGE_READWRITE,
                                            0,
                                            (DWORD)shmsz,
                                            shname);
+            if (jk_shm_map != NULL && attached &&
+                GetLastError() != ERROR_ALREADY_EXISTS) {
+                /* The mutex existed but the shared memory did not.
+                 * This is new shared memory that must be initialized.
+                 */
+                attached = 0;
+            }
         }
         if (jk_shm_map == NULL || jk_shm_map == INVALID_HANDLE_VALUE) {
             rc = GetLastError();
@@ -306,6 +344,34 @@ int jk_shm_open(const char *fname, int sz, jk_log_context_t *l)
         JK_LEAVE_CS(&jk_shmem.cs);
         JK_TRACE_EXIT(l);
         return rc;
+    }
+    jk_shm_maplen = jk_shmem.size;
+    if (attached) {
+        /* The content was written by another process. Validate it against
+         * the actual size of the mapping before using it.
+         */
+        MEMORY_BASIC_INFORMATION mbi;
+
+        jk_shm_maplen = 0;
+        if (VirtualQuery(jk_shmem.hdr, &mbi, sizeof(mbi)) != 0)
+            jk_shm_maplen = mbi.RegionSize;
+        if (!jk_shm_hdr_valid(jk_shmem.hdr, jk_shm_maplen,
+                              jk_shmem.hdr->h.data.size,
+                              jk_shmem.hdr->h.data.pos)) {
+            jk_log(l, JK_LOG_ERROR,
+                   "Shared memory %s has an invalid header", shname);
+            UnmapViewOfFile(jk_shmem.hdr);
+            jk_shmem.hdr = NULL;
+            CloseHandle(jk_shm_map);
+            jk_shm_map = NULL;
+            ReleaseMutex(jk_shm_hlock);
+            CloseHandle(jk_shm_hlock);
+            jk_shm_hlock = NULL;
+            jk_shm_maplen = 0;
+            JK_LEAVE_CS(&jk_shmem.cs);
+            JK_TRACE_EXIT(l);
+            return EINVAL;
+        }
     }
     if (!jk_shmem.filename) {
         if (shname[0])
@@ -650,6 +716,7 @@ static int do_shm_open(const char *fname, int attached,
         }
         jk_shmem.hdr = base;
         jk_shmem.fd  = fd;
+        jk_shm_maplen = jk_shmem.size;
         memset(jk_shmem.hdr, 0, jk_shmem.size);
         memcpy(jk_shmem.hdr->h.data.magic, shm_signature, JK_SHM_MAGIC_SIZ);
         jk_shmem.hdr->h.data.size = sz;
@@ -848,6 +915,8 @@ jk_shm_worker_header_t *jk_shm_alloc_worker(jk_pool_t *p, int type,
                                             jk_log_context_t *l)
 {
     unsigned int i;
+    unsigned int size;
+    unsigned int pos;
     jk_shm_worker_header_t *w = 0;
     shm_str str;
 
@@ -857,7 +926,17 @@ jk_shm_worker_header_t *jk_shm_alloc_worker(jk_pool_t *p, int type,
 
     if (jk_shmem.hdr) {
         jk_shm_lock();
-        for (i = 0; i < jk_shmem.hdr->h.data.pos; i += JK_SHM_SLOT_SIZE) {
+        size = jk_shmem.hdr->h.data.size;
+        pos  = jk_shmem.hdr->h.data.pos;
+        if (!jk_shm_hdr_valid(jk_shmem.hdr, jk_shm_maplen, size, pos)) {
+            jk_log(l, JK_LOG_ERROR,
+                   "Shared memory %s has an invalid header, "
+                   "could not allocate shared memory for worker %s",
+                   jk_shm_name(), name);
+            jk_shm_unlock();
+            return NULL;
+        }
+        for (i = 0; i < pos; i += JK_SHM_SLOT_SIZE) {
             w = (jk_shm_worker_header_t *)(jk_shmem.hdr->buf + i);
             if (w->type == type && w-> parent_id == parent_id &&
                 strcmp(w->name, name) == 0) {
@@ -867,15 +946,15 @@ jk_shm_worker_header_t *jk_shm_alloc_worker(jk_pool_t *p, int type,
             }
         }
         /* Allocate new worker */
-        if ((jk_shmem.hdr->h.data.size - jk_shmem.hdr->h.data.pos) >= JK_SHM_SLOT_SIZE) {
-            w = (jk_shm_worker_header_t *)(jk_shmem.hdr->buf + jk_shmem.hdr->h.data.pos);
+        if ((size - pos) >= JK_SHM_SLOT_SIZE) {
+            w = (jk_shm_worker_header_t *)(jk_shmem.hdr->buf + pos);
             memset(w, 0, JK_SHM_SLOT_SIZE);
             jk_shm_str_copy(w->name, str, l);
             jk_shmem.hdr->h.data.workers++;
             w->id = jk_shmem.hdr->h.data.workers;
             w->type = type;
             w->parent_id = parent_id;
-            jk_shmem.hdr->h.data.pos += JK_SHM_SLOT_SIZE;
+            jk_shmem.hdr->h.data.pos = pos + JK_SHM_SLOT_SIZE;
         }
         else {
             /* No more free memory left.
@@ -932,7 +1011,8 @@ int jk_shm_lock()
     JK_ENTER_CS(&jk_shmem.cs);
 #if defined (WIN32)
     if (jk_shm_hlock != NULL) {
-        if (WaitForSingleObject(jk_shm_hlock, INFINITE) == WAIT_FAILED)
+        DWORD ws = WaitForSingleObject(jk_shm_hlock, JK_SHM_LOCK_TIMEOUT);
+        if (ws != WAIT_OBJECT_0 && ws != WAIT_ABANDONED)
             rc = JK_FALSE;
     }
 #else

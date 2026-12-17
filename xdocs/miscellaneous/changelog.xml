@@ -131,6 +131,13 @@
       <update>
         Improve makefile and sync it with Tomcat native. (rjung)
       </update>
+      <fix>
+        Restrict access to the named mutex used to coordinate initialisation
+        to the user the worker process is running as, members of the
+        <code>IIS_IUSRS</code> group, administrators and the system rather
+        than allowing access to all users. Limit the time spent waiting for
+        this mutex to 60 seconds. (markt)
+      </fix>
     </changelog>
   </subsection>
   <subsection name="Common">
@@ -222,6 +229,16 @@
       <fix>
         Log a truncated message, rather than no message, when a log message is
         too long for the log buffer on Windows. (markt)
+      </fix>
+      <fix>
+        On Windows, restrict access to the shared memory and the associated
+        mutex to the user the process is running as, administrators and the
+        system (plus members of the <code>IIS_IUSRS</code> group for the ISAPI
+        redirector) rather than allowing access to all users. Limit the time
+        spent waiting for the shared memory mutex to 60 seconds when opening
+        the shared memory and 5 seconds at run time and validate
+        the shared memory header when attaching to existing shared memory and
+        when allocating workers. (markt)
       </fix>
     </changelog>
   </subsection>

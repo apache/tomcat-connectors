@@ -29,6 +29,9 @@
 #include "jk_ajp14_worker.h"
 #include "jk_lb_worker.h"
 #include "jk_mt.h"
+#if defined (WIN32)
+#include <sddl.h>
+#endif
 
 #define SYSPROPS_OF_WORKER          "sysprops"
 #define STDERR_OF_WORKER            "stderr"
@@ -2461,59 +2464,107 @@ void jk_ebcdic2ascii(char *src, char *dst) {
 
 #if defined (WIN32)
 
-static PSECURITY_ATTRIBUTES pNullSA;
-static SECURITY_ATTRIBUTES  stEmptySA;
-/* To share the objects with other processes, we need a 0 ACL
- * Code from MS KB Q106387
+static PSECURITY_ATTRIBUTES pSharedSA;
+static SECURITY_ATTRIBUTES  stDefaultSA;
+static const char          *sa_group_sid;
+
+/* Set the string SID of an additional group that is granted access to
+ * the objects created with jk_get_sa_restricted(). Must be called before
+ * the first call to jk_get_sa_restricted().
  */
-PSECURITY_ATTRIBUTES jk_get_sa_with_null_dacl()
+void jk_set_sa_group_sid(const char *sid)
+{
+    sa_group_sid = sid;
+}
+
+/* To share the objects with other processes, we need an explicit DACL.
+ * Access is limited to SYSTEM, the Administrators group, the user the
+ * current process is running as and, optionally, one additional group.
+ * If the DACL can not be constructed, the default security descriptor
+ * for the process is used.
+ */
+PSECURITY_ATTRIBUTES jk_get_sa_restricted()
 {
     DWORD rc = 0;
-    PSECURITY_DESCRIPTOR pSD;
+    DWORD len = 0;
+    HANDLE token = NULL;
+    PTOKEN_USER user = NULL;
+    LPSTR user_sid = NULL;
+    PSECURITY_DESCRIPTOR pSD = NULL;
+    PSECURITY_ATTRIBUTES pSA = NULL;
+    char sddl[512];
 
-    if (pNullSA != NULL) {
-        return pNullSA;
+    if (pSharedSA != NULL) {
+        return pSharedSA;
+    }
+
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+        rc = GetLastError();
+        goto cleanup;
+    }
+    GetTokenInformation(token, TokenUser, NULL, 0, &len);
+    if (len == 0 || !(user = (PTOKEN_USER)LocalAlloc(LPTR, len))) {
+        rc = GetLastError();
+        goto cleanup;
+    }
+    if (!GetTokenInformation(token, TokenUser, user, len, &len)) {
+        rc = GetLastError();
+        goto cleanup;
+    }
+    if (!ConvertSidToStringSidA(user->User.Sid, &user_sid)) {
+        rc = GetLastError();
+        goto cleanup;
+    }
+    /* Protected DACL: SYSTEM, Administrators, process user [, group] */
+    if (sa_group_sid != NULL) {
+        len = _snprintf(sddl, sizeof(sddl),
+                        "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;%s)(A;;GA;;;%s)",
+                        user_sid, sa_group_sid);
     }
     else {
-        stEmptySA.nLength = (DWORD)sizeof(SECURITY_ATTRIBUTES);
-        stEmptySA.lpSecurityDescriptor = 0;
+        len = _snprintf(sddl, sizeof(sddl),
+                        "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;%s)",
+                        user_sid);
     }
-
-    if (!(pNullSA = LocalAlloc(LPTR, sizeof(SECURITY_ATTRIBUTES)))) {
+    if ((int)len < 0 || len >= sizeof(sddl)) {
+        rc = ERROR_INSUFFICIENT_BUFFER;
+        goto cleanup;
+    }
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorA(sddl,
+                                                              SDDL_REVISION_1,
+                                                              &pSD, NULL)) {
         rc = GetLastError();
         goto cleanup;
     }
-    pNullSA->nLength = (DWORD)sizeof(SECURITY_ATTRIBUTES);
-    pSD = LocalAlloc(LPTR, SECURITY_DESCRIPTOR_MIN_LENGTH);
-    if (pSD == 0) {
+    if (!(pSA = LocalAlloc(LPTR, sizeof(SECURITY_ATTRIBUTES)))) {
         rc = GetLastError();
         goto cleanup;
     }
-    pNullSA->lpSecurityDescriptor = pSD;
-    if (!InitializeSecurityDescriptor(pSD, SECURITY_DESCRIPTOR_REVISION)) {
-        rc = GetLastError();
-        goto cleanup;
-    }
-    if (!SetSecurityDescriptorDacl(pSD, TRUE, (PACL)0, FALSE)) {
-        rc = GetLastError();
-        goto cleanup;
-    }
-    pNullSA->lpSecurityDescriptor = pSD;
-    pNullSA->bInheritHandle       = FALSE;
-
-    SetLastError(0);
-    return pNullSA;
+    pSA->nLength              = (DWORD)sizeof(SECURITY_ATTRIBUTES);
+    pSA->lpSecurityDescriptor = pSD;
+    pSA->bInheritHandle       = FALSE;
+    pSD = NULL;
 
 cleanup:
     if (pSD)
         LocalFree(pSD);
-    if (pNullSA)
-        LocalFree(pNullSA);
+    if (user_sid)
+        LocalFree(user_sid);
+    if (user)
+        LocalFree(user);
+    if (token)
+        CloseHandle(token);
 
-    pNullSA = &stEmptySA;
-    pNullSA->bInheritHandle = FALSE;
+    if (pSA == NULL) {
+        /* Fall back to the default security descriptor */
+        stDefaultSA.nLength              = (DWORD)sizeof(SECURITY_ATTRIBUTES);
+        stDefaultSA.lpSecurityDescriptor = NULL;
+        stDefaultSA.bInheritHandle       = FALSE;
+        pSA = &stDefaultSA;
+    }
+    pSharedSA = pSA;
 
     SetLastError(rc);
-    return pNullSA;
+    return pSharedSA;
 }
 #endif

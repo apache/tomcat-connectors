@@ -1083,6 +1083,8 @@ static int get_most_suitable_worker(jk_ws_service_t *s,
     if (p->lblock == JK_LB_LOCK_PESSIMISTIC) {
         if (!jk_shm_lock()) {
             jk_log(l, JK_LOG_ERROR, "locking failed (errno=%d)", errno);
+            /* jk_shm_lock() still holds the process local lock on failure */
+            jk_shm_unlock();
             JK_TRACE_EXIT(l);
             return -1;
         }
