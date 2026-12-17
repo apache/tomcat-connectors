@@ -202,6 +202,13 @@
         IIS plugin hold a reference to the rules until they have copied the
         result of a look up. (markt)
       </fix>
+      <fix>
+        Do not retry sending data to Tomcat when the send times out. The
+        retry meant that, on platforms other than Windows,
+        <code>socket_timeout</code> was not applied when sending data and a
+        request could wait indefinitely for a Tomcat instance that had stopped
+        reading. (markt)
+      </fix>
       <update>
         <code>poll()</code> is now required on all platforms other than
         Windows. The alternative code that used <code>select()</code> on

@@ -977,7 +977,10 @@ int jk_tcp_socket_sendfull(jk_sock_t sd, const unsigned char *b, int len, jk_log
 #else
             wr = write(sd, b + sent, len - sent);
 #endif
-        } while (JK_IS_SOCKET_ERROR(wr) && (errno == EINTR || errno == EAGAIN));
+            /* Do not retry on EAGAIN. That is the error returned when a send
+             * timeout set for the socket expires.
+             */
+        } while (JK_IS_SOCKET_ERROR(wr) && errno == EINTR);
 
         if (JK_IS_SOCKET_ERROR(wr)) {
             int err;
