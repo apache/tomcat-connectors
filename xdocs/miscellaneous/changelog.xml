@@ -203,6 +203,10 @@
         result of a look up. (markt)
       </fix>
       <fix>
+        AJP: Do not use the worker after it has been freed when logging a
+        failure to allocate shared memory for the worker. (markt)
+      </fix>
+      <fix>
         Reject a request with a 414 response if the URI is too long to be
         compared to the URI mapping rules. Previously, such a request was
         treated as if no rule matched it and was processed by the web server.

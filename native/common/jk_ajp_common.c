@@ -3340,10 +3340,10 @@ int JK_METHOD ajp_worker_factory(jk_worker_t **w,
 
     aw->s = jk_shm_alloc_ajp_worker(&aw->p, name, l);
     if (!aw->s) {
-        jk_close_pool(&aw->p);
-        free(aw);
         jk_log(l, JK_LOG_ERROR,
                "(%s) allocating ajp worker record from shared memory", aw->name);
+        jk_close_pool(&aw->p);
+        free(aw);
         JK_TRACE_EXIT(l);
         return JK_FALSE;
     }
