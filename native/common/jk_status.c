@@ -1881,7 +1881,7 @@ static void display_worker_ajp_conf_details(jk_ws_service_t *s,
                   status_worker_type(type),
                   aw->host,
                   dump_ajp_addr(aw, buf, sizeof(buf)),
-                  aw->source && *aw->source ? aw->source : "undefined",
+                  *aw->source ? aw->source : "undefined",
                   aw->cache_timeout,
                   aw->connect_timeout,
                   aw->prepost_timeout,
@@ -1895,7 +1895,7 @@ static void display_worker_ajp_conf_details(jk_ws_service_t *s,
                   status_worker_type(type),
                   aw->host,
                   dump_ajp_addr(aw, buf, sizeof(buf)),
-                  aw->source && *aw->source ? aw->source : "undefined",
+                  *aw->source ? aw->source : "undefined",
                   aw->cache_timeout,
                   aw->connect_timeout,
                   aw->prepost_timeout,
@@ -1999,8 +1999,8 @@ static void display_worker_ajp_details(jk_ws_service_t *s,
                       aw->s->connected,
                       aw->s->max_connected,
                       wr->route,
-                      wr->redirect ? (*wr->redirect ? wr->redirect : "&nbsp;") : "&nbsp",
-                      wr->domain ? (*wr->domain ? wr->domain : "&nbsp;") : "&nbsp",
+                      *wr->redirect ? wr->redirect : "&nbsp;",
+                      *wr->domain ? wr->domain : "&nbsp;",
                       rs_min,
                       rs_max,
                       delta_reset,
@@ -2044,7 +2044,7 @@ static void display_worker_ajp_details(jk_ws_service_t *s,
         jk_print_xml_att_string(s, l, off+2, "host", aw->host);
         jk_print_xml_att_int(s, l, off+2, "port", aw->port);
         jk_print_xml_att_string(s, l, off+2, "address", dump_ajp_addr(aw, buf, sizeof(buf)));
-        jk_print_xml_att_string(s, l, off+2, "source", aw->source && *aw->source ? aw->source : "undefined");
+        jk_print_xml_att_string(s, l, off+2, "source", *aw->source ? aw->source : "undefined");
         jk_print_xml_att_int(s, l, off+2, "connection_pool_timeout", aw->cache_timeout);
         jk_print_xml_att_int(s, l, off+2, "ping_timeout", aw->ping_timeout);
         jk_print_xml_att_int(s, l, off+2, "connect_timeout", aw->connect_timeout);
@@ -2114,7 +2114,7 @@ static void display_worker_ajp_details(jk_ws_service_t *s,
         jk_printf(s, l, " host=%s", aw->host);
         jk_printf(s, l, " port=%d", aw->port);
         jk_printf(s, l, " address=%s", dump_ajp_addr(aw, buf, sizeof(buf)));
-        jk_printf(s, l, " source=%s", aw->source && *aw->source ? aw->source : "undefined");
+        jk_printf(s, l, " source=%s", *aw->source ? aw->source : "undefined");
         jk_printf(s, l, " connection_pool_timeout=%d", aw->cache_timeout);
         jk_printf(s, l, " ping_timeout=%d", aw->ping_timeout);
         jk_printf(s, l, " connect_timeout=%d", aw->connect_timeout);
@@ -2128,9 +2128,9 @@ static void display_worker_ajp_details(jk_ws_service_t *s,
         if (lb) {
             jk_printf(s, l, " activation=%s", jk_lb_get_activation(wr, l));
             jk_printf(s, l, " lbfactor=%d", wr->lb_factor);
-            jk_printf(s, l, " route=\"%s\"", wr->route ? wr->route : "");
-            jk_printf(s, l, " redirect=\"%s\"", wr->redirect ? wr->redirect : "");
-            jk_printf(s, l, " domain=\"%s\"", wr->domain ? wr->domain : "");
+            jk_printf(s, l, " route=\"%s\"", wr->route);
+            jk_printf(s, l, " redirect=\"%s\"", wr->redirect);
+            jk_printf(s, l, " domain=\"%s\"", wr->domain);
             jk_printf(s, l, " distance=%d", wr->distance);
             jk_printf(s, l, " state=%s", jk_lb_get_state(wr, l));
             jk_printf(s, l, " lbmult=%" JK_UINT64_T_FMT, wr->lb_mult);
@@ -2181,7 +2181,7 @@ static void display_worker_ajp_details(jk_ws_service_t *s,
         jk_print_prop_att_string(s, l, w, ajp_name, "host", aw->host);
         jk_print_prop_att_int(s, l, w, ajp_name, "port", aw->port);
         jk_print_prop_att_string(s, l, w, ajp_name, "address", dump_ajp_addr(aw, buf, sizeof(buf)));
-        jk_print_prop_att_string(s, l, w, ajp_name, "source", aw->source && *aw->source ? aw->source : "undefined");
+        jk_print_prop_att_string(s, l, w, ajp_name, "source", *aw->source ? aw->source : "undefined");
         jk_print_prop_att_int(s, l, w, ajp_name, "connection_pool_timeout", aw->cache_timeout);
         jk_print_prop_att_int(s, l, w, ajp_name, "ping_timeout", aw->ping_timeout);
         jk_print_prop_att_int(s, l, w, ajp_name, "connect_timeout", aw->connect_timeout);

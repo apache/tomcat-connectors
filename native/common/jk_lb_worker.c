@@ -1420,7 +1420,7 @@ static int JK_METHOD service(jk_endpoint_t *e,
                     s->resp_headers_values[s->num_resp_headers] = jk_pool_strcatv(s->pool, p->worker->session_cookie,
                                                                                   "=.", rec->route,
                                                                                   NULL);
-                    if (p->worker->session_cookie_path && *p->worker->session_cookie_path) {
+                    if (*p->worker->session_cookie_path) {
                         s->resp_headers_values[s->num_resp_headers] = jk_pool_strcatv(s->pool, s->resp_headers_values[s->num_resp_headers],
                                                                                       ";PATH=", p->worker->session_cookie_path,
                                                                                       NULL);

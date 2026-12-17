@@ -3011,7 +3011,7 @@ int ajp_validate(jk_worker_t *pThis,
                                p->name);
                 }
             }
-            if (p->source && *p->source) {
+            if (*p->source) {
                 if (!jk_resolve(p->source, 0, &p->worker_source_inet_addr,
                                 we->pool, p->prefer_ipv6, l)) {
                     p->worker_source_inet_addr.ipaddr_ptr = NULL;
