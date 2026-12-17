@@ -524,18 +524,19 @@ static int set_time_str(char *str, int len, jk_logger_t *l)
             /* We need this subsec buffer, because we convert
              * the integer with sprintf(), but we don't
              * want to write the terminating '\0' into our
-             * final log format string.
+             * final log format string. The digits are therefore
+             * copied with memcpy().
              */
             char subsec[7];
             t = tv.tv_sec;
             strncpy(log_fmt, l->log_fmt_subsec, l->log_fmt_size + 1);
             if (l->log_fmt_type == JK_TIME_SUBSEC_MILLI) {
                 sprintf(subsec, "%03d", (int)(tv.tv_usec/1000));
-                strncpy(log_fmt + l->log_fmt_offset, subsec, 3);
+                memcpy(log_fmt + l->log_fmt_offset, subsec, 3);
             }
             else if (l->log_fmt_type == JK_TIME_SUBSEC_MICRO) {
                 sprintf(subsec, "%06d", (int)(tv.tv_usec));
-                strncpy(log_fmt + l->log_fmt_offset, subsec, 6);
+                memcpy(log_fmt + l->log_fmt_offset, subsec, 6);
             }
         }
         else {
@@ -742,12 +743,15 @@ int jk_log(jk_log_context_t *log_ctx,
                 context_id = log_ctx->id;
                 rc = (int)strlen(context_id);
             }
+            /* The parts of the prefix are copied without their terminating
+             * '\0' as the next part, or the message, follows directly.
+             */
             if (usable_size - used >= rc + 3) {
-                strncpy(buf + used, "[", 1);
+                memcpy(buf + used, "[", 1);
                 used += 1;
-                strncpy(buf + used, context_id, rc);
+                memcpy(buf + used, context_id, rc);
                 used += rc;
-                strncpy(buf + used, "] ", 2);
+                memcpy(buf + used, "] ", 2);
                 used += 2;
             }
             else {
@@ -772,7 +776,7 @@ int jk_log(jk_log_context_t *log_ctx,
 
             rc = (int)strlen(jk_level_verbs[level]);
             if (usable_size - used >= rc) {
-                strncpy(buf + used, jk_level_verbs[level], rc);
+                memcpy(buf + used, jk_level_verbs[level], rc);
                 used += rc;
             }
             else {
@@ -784,9 +788,9 @@ int jk_log(jk_log_context_t *log_ctx,
             if (funcname) {
                 rc = (int)strlen(funcname);
                 if (usable_size - used >= rc + 2) {
-                    strncpy(buf + used, funcname, rc);
+                    memcpy(buf + used, funcname, rc);
                     used += rc;
-                    strncpy(buf + used, "::", 2);
+                    memcpy(buf + used, "::", 2);
                     used += 2;
                 }
                 else {
@@ -798,7 +802,7 @@ int jk_log(jk_log_context_t *log_ctx,
 
             rc = (int)strlen(f);
             if (usable_size - used >= rc) {
-                strncpy(buf + used, f, rc);
+                memcpy(buf + used, f, rc);
                 used += rc;
             }
             else {
