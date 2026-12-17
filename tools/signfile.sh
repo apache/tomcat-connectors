@@ -34,18 +34,33 @@ do
     esac
 done
 
-# Try to locate a SHA512 binary
-sha512_bin="`which sha512sum 2>/dev/null || type sha512sum 2>&1`"
-if [ -x "$sha512_bin" ]; then
-    SHA512SUM="$sha512_bin --binary "
+# Locate a tool to create the SHA-512 checksums. Do not continue without one.
+if command -v sha512sum >/dev/null 2>&1; then
+    SHA512SUM="sha512sum"
+elif command -v shasum >/dev/null 2>&1; then
+    SHA512SUM="shasum -a 512"
 else
-    SHA512SUM="echo 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 "
+    echo "Neither sha512sum nor shasum found. Unable to create checksums." >&2
+    exit 1
 fi
 
 for o
 do
     echo "Signing $o"
-    gpg $gpgopts $o
-    $SHA512SUM $o > $o.sha512
+    if ! gpg $gpgopts $o; then
+        echo "Signing $o failed." >&2
+        exit 1
+    fi
+    if ! gpg --verify $o.asc $o; then
+        echo "Verifying the signature of $o failed." >&2
+        exit 1
+    fi
+    if ! $SHA512SUM --binary $o > $o.sha512; then
+        echo "Creating the checksum for $o failed." >&2
+        exit 1
+    fi
+    if ! $SHA512SUM --check $o.sha512; then
+        echo "Verifying the checksum for $o failed." >&2
+        exit 1
+    fi
 done
-
