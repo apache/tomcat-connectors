@@ -82,6 +82,11 @@
         URI mapping rules that may be reloaded while the request is in progress.
         (markt)
       </fix>
+      <fix>
+        Merge <code>JkLocalAddrIndicator</code> from the global server into
+        virtual hosts. Previously <code>JK_LOCAL_ADDR</code> was ignored in a
+        virtual host unless the directive was repeated there. (abernal)
+      </fix>
     </changelog>
   </subsection>
   <subsection name="IIS">
@@ -269,6 +274,12 @@
         <code>session_cookie_path</code> when creating the stickiness cookie for
         <code>set_session_cookie</code>. Previously only the load balancer
         worker attributes were used for the cookie. (abernal)
+      </fix>
+      <fix>
+        Status: Allow <code>sticky_session</code> and
+        <code>sticky_session_force</code> to be switched off using the edit
+        form. Unchecked check boxes are not submitted, so since the fix for
+        <bug>45610</bug> the current value was retained. (abernal)
       </fix>
     </changelog>
   </subsection>
