@@ -2854,13 +2854,17 @@ static void form_worker(jk_ws_service_t *s,
     jk_printf(s, l, "value=\"%d\"/></td></tr>\n", lb->max_reply_timeouts);
     jk_putv(s, "<tr><td>", JK_STATUS_ARG_LB_TEXT_STICKY,
             ":</td><td><input name=\"",
-            JK_STATUS_ARG_LB_STICKY, "\" type=\"checkbox\"", NULL);
+            JK_STATUS_ARG_LB_STICKY, "\" type=\"hidden\" value=\"0\"/>"
+            "<input name=\"",
+            JK_STATUS_ARG_LB_STICKY, "\" type=\"checkbox\" value=\"1\"", NULL);
     if (lb->sticky_session)
         jk_puts(s, " checked=\"checked\"");
     jk_puts(s, "/></td></tr>\n");
     jk_putv(s, "<tr><td>", JK_STATUS_ARG_LB_TEXT_STICKY_FORCE,
             ":</td><td><input name=\"",
-            JK_STATUS_ARG_LB_STICKY_FORCE, "\" type=\"checkbox\"", NULL);
+            JK_STATUS_ARG_LB_STICKY_FORCE, "\" type=\"hidden\" value=\"0\"/>"
+            "<input name=\"",
+            JK_STATUS_ARG_LB_STICKY_FORCE, "\" type=\"checkbox\" value=\"1\"", NULL);
     if (lb->sticky_session_force)
         jk_puts(s, " checked=\"checked\"");
     jk_puts(s, "/></td></tr>\n");

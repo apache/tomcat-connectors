@@ -264,6 +264,12 @@
         the shared memory header when attaching to existing shared memory and
         when allocating workers. (markt)
       </fix>
+      <fix>
+        Status: Allow <code>sticky_session</code> and
+        <code>sticky_session_force</code> to be switched off using the edit
+        form. Unchecked check boxes are not submitted, so since the fix for
+        <bug>45610</bug> the current value was retained. (abernal)
+      </fix>
     </changelog>
   </subsection>
   <subsection name="Docs">
