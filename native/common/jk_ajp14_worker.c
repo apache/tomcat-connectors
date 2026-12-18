@@ -371,6 +371,10 @@ int JK_METHOD ajp14_worker_factory(jk_worker_t **w,
     ajp_worker_t *aw;
 
     JK_TRACE_ENTER(l);
+
+    jk_log(l, JK_LOG_WARNING, "Worker '%s' is of type ajp14, which is experimental. "
+                              "Support for ajp14 will be removed soon!", name ? name : "NULL");
+
     if (ajp_worker_factory(w, name, l) == JK_FALSE)
         return 0;
 

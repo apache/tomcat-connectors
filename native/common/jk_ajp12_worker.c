@@ -287,9 +287,13 @@ int JK_METHOD ajp12_worker_factory(jk_worker_t **w,
 {
     jk_log(l, JK_LOG_DEBUG, "Into ajp12_worker_factory");
     if (NULL != name && NULL != w) {
-        ajp12_worker_t *private_data =
-            (ajp12_worker_t *) malloc(sizeof(ajp12_worker_t));
+        ajp12_worker_t *private_data;
 
+        jk_log(l, JK_LOG_WARNING, "Worker '%s' is of type ajp12, which is deprecated. "
+			          "Support for ajp12 will be removed soon!", name ? name : "NULL");
+
+	private_data =
+            (ajp12_worker_t *) malloc(sizeof(ajp12_worker_t));
         if (private_data) {
             private_data->name = strdup(name);
 
