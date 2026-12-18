@@ -64,6 +64,7 @@ jobs:
                          -e '/JkShmFile/ s:logs:/var/log/apache2:' \
                          -e "/LoadModule/ s:modules:$mydir/native/apache-2.0:" \
                          conf-available/httpd-jk.conf
+        sudo echo 'JkMountCopy All' >> conf-available/httpd-jk.conf
         sudo ln -s ../conf-available/httpd-jk.conf conf-enabled/httpd-jk.conf
         # Show patched config changes (debug)
         cd /etc/apache2/
@@ -72,6 +73,14 @@ jobs:
         diff -w -u conf-available/httpd-jk.conf.orig conf-enabled/httpd-jk.conf || :
         diff -w -u uriworkermap.properties.orig uriworkermap.properties || :
         diff -w -u workers.properties.orig workers.properties || :
+        echo "=== apache2.conf ==="
+        sudo cat /etc/apache2/apache2.conf
+        echo "=== ports.conf ==="
+        sudo cat /etc/apache2/ports.conf
+        echo "=== sites-enabled/000-default.conf ==="
+        sudo cat /etc/apache2/sites-available/000-default.conf
+        echo "=== conf-enabled/httpd-jk.conf ==="
+        sudo cat /etc/apache2/conf-available/httpd-jk.conf
         # Install and start httpd service
         cd
         sudo apachectl configtest
@@ -82,8 +91,12 @@ jobs:
       shell: bash
       run: |
         echo on
+        netstat -an | grep LISTEN
+        ps -ef | grep apache
         # Check jk-status for magic string
-        curl -q http://localhost:8000/jk-status > jk-status.out
+        curl -v http://localhost:8000/jk-status > jk-status.out
+        echo "=== jkstatus.out ==="
+        cat jk-status.out
         grep -q 'JK Status Manager for localhost:8000' jk-status.out
         grep  'Server Version:' jk-status.out
         sudo systemctl stop apache2
