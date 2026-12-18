@@ -264,6 +264,12 @@
         the shared memory header when attaching to existing shared memory and
         when allocating workers. (markt)
       </fix>
+      <fix>
+        Use the rule extensions <code>session_cookie</code> and
+        <code>session_cookie_path</code> when creating the stickiness cookie for
+        <code>set_session_cookie</code>. Previously only the load balancer
+        worker attributes were used for the cookie. (abernal)
+      </fix>
     </changelog>
   </subsection>
   <subsection name="Docs">
