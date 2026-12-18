@@ -45,45 +45,46 @@ jobs:
     - name: install mod_jk
       shell: bash
       run: |
-            # Install module and default config
-            mydir=`pwd`
-            sudo cp -p conf/*.conf /etc/apache2/conf-available/
-            sudo cp -p conf/*.properties /etc/apache2/
-            # Adjust config
-            cd /etc/apache2/
-            sudo sed -i.orig -e 's:Listen 80:Listen 8000:' -e 's:Listen 443:Listen 8443:' ports.conf
-            sudo sed -i.orig -e '/VirtualHost/ s/:80>/:8000>/' sites-enabled/000-default.conf
-            sudo cp -p uriworkermap.properties uriworkermap.properties.orig
-            sudo echo '/*=balancer' >> uriworkermap.properties
-            sudo sed -i.orig -e 's#worker.node1.port=8109#worker.node1.port=8009#' \
-                        -e 's#worker.node2.activation=A#worker.node2.activation=S#' workers.properties
-            sudo sed -i.orig -e '/JkMountFile/ s:# *JkMountFile conf/.*properties:JkMountFile /etc/apache2/uriworkermap.properties:' \
-                        -e '/JkWorkersFile/ s:JkWorkersFile conf/.*:JkWorkersFile /etc/apache2/workers.properties:' \
-                        -e '/JkLogFile/ s:logs:/var/log/apache2:' \
-                        -e '/JkShmFile/ s:logs:/var/log/apache2:' \
-                        -e "/LoadModule/ s:modules:$mydir/native/apache-2.0:" \
-                        conf-available/httpd-jk.conf
-            sudo ln -s ../conf-available/httpd-jk.conf conf-enabled/httpd-jk.conf
-            # Show patched config changes (debug)
-            cd /etc/apache2/
-            diff -w -u ports.conf.orig ports.conf || :
-            diff -w -u sites-enabled/000-default.conf.orig sites-enabled/000-default.conf || :
-            diff -w -u conf-available/httpd-jk.conf.orig conf-enabled/httpd-jk.conf || :
-            diff -w -u uriworkermap.properties.orig uriworkermap.properties || :
-            diff -w -u workers.properties.orig workers.properties || :
-            # Install and start httpd service
-            cd
-            sudo apachectl configtest
-            sudo systemctl enable --now apache2
-            sudo systemctl restart apache2
-            sudo systemctl status apache2
+        echo on
+        # Install module and default config
+        mydir=`pwd`
+        sudo cp -p conf/*.conf /etc/apache2/conf-available/
+        sudo cp -p conf/*.properties /etc/apache2/
+        # Adjust config
+        cd /etc/apache2/
+        sudo sed -i.orig -e 's:Listen 80:Listen 8000:' -e 's:Listen 443:Listen 8443:' ports.conf
+        sudo sed -i.orig -e '/VirtualHost/ s/:80>/:8000>/' sites-enabled/000-default.conf
+        sudo cp -p uriworkermap.properties uriworkermap.properties.orig
+        sudo echo '/*=balancer' >> uriworkermap.properties
+        sudo sed -i.orig -e 's#worker.node1.port=8109#worker.node1.port=8009#' \
+                         -e 's#worker.node2.activation=A#worker.node2.activation=S#' workers.properties
+        sudo sed -i.orig -e '/JkMountFile/ s:# *JkMountFile conf/.*properties:JkMountFile /etc/apache2/uriworkermap.properties:' \
+                         -e '/JkWorkersFile/ s:JkWorkersFile conf/.*:JkWorkersFile /etc/apache2/workers.properties:' \
+                         -e '/JkLogFile/ s:logs:/var/log/apache2:' \
+                         -e '/JkShmFile/ s:logs:/var/log/apache2:' \
+                         -e "/LoadModule/ s:modules:$mydir/native/apache-2.0:" \
+                         conf-available/httpd-jk.conf
+        sudo ln -s ../conf-available/httpd-jk.conf conf-enabled/httpd-jk.conf
+        # Show patched config changes (debug)
+        cd /etc/apache2/
+        diff -w -u ports.conf.orig ports.conf || :
+        diff -w -u sites-enabled/000-default.conf.orig sites-enabled/000-default.conf || :
+        diff -w -u conf-available/httpd-jk.conf.orig conf-enabled/httpd-jk.conf || :
+        diff -w -u uriworkermap.properties.orig uriworkermap.properties || :
+        diff -w -u workers.properties.orig workers.properties || :
+        # Install and start httpd service
+        cd
+        sudo apachectl configtest
+        sudo systemctl enable --now apache2
+        sudo systemctl restart apache2
+        sudo systemctl status apache2
     - name: test mod_jk
       shell: bash
       run: |
-            # Check jk-status for magic string
-            curl -q http://localhost:8000/jk-status > jk-status.out
-            grep -q 'JK Status Manager for localhost:8000' jk-status.out
-            grep  'Server Version:' jk-status.out
-            sudo systemctl stop apache2
+        echo on
+        # Check jk-status for magic string
+        curl -q http://localhost:8000/jk-status > jk-status.out
+        grep -q 'JK Status Manager for localhost:8000' jk-status.out
+        grep  'Server Version:' jk-status.out
+        sudo systemctl stop apache2
 
-            
