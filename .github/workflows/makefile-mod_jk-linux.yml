@@ -23,13 +23,18 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
+    - uses: actions/checkout@v7
     - name: Provide Apache httpd
       shell: bash
       run: |
         #echo on
         sudo apt-get update
         sudo apt-get install apache2-dev libtool-bin
-    - uses: actions/checkout@v7
+    - name: Set up JDK and ant
+      uses: actions/setup-java@v6
+      with:
+        java-version: latest
+        distribution: temurin
     - name: Make mod_jk
       shell: bash
       run: |
@@ -38,6 +43,14 @@ jobs:
         sh buildconf.sh
         ./configure --with-apxs=/usr/bin/apxs2
         make
+        cd ..
+    - name: Make mod_jk docs
+      shell: bash
+      run: |
+        echo on
+        cd xdocs
+        ant
+        cd ..
     - uses: actions/upload-artifact@v7
       with:
         name: mod_jk.so
