@@ -270,6 +270,12 @@
         when allocating workers. (markt)
       </fix>
       <fix>
+        Use the rule extensions <code>session_cookie</code> and
+        <code>session_cookie_path</code> when creating the stickiness cookie for
+        <code>set_session_cookie</code>. Previously only the load balancer
+        worker attributes were used for the cookie. (abernal)
+      </fix>
+      <fix>
         Status: Allow <code>sticky_session</code> and
         <code>sticky_session_force</code> to be switched off using the edit
         form. Unchecked check boxes are not submitted, so since the fix for

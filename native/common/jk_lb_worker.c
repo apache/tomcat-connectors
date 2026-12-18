@@ -1401,6 +1401,10 @@ static int JK_METHOD service(jk_endpoint_t *e,
                     jk_shm_unlock();
 
                 if (!s->sticky && (s->extension.set_session_cookie || p->worker->set_session_cookie)) {
+                    const char *cookie_name = s->extension.session_cookie ?
+                            s->extension.session_cookie : p->worker->session_cookie;
+                    const char *cookie_path = s->extension.session_cookie_path ?
+                            s->extension.session_cookie_path : p->worker->session_cookie_path;
                     char **old_names = s->resp_headers_names;
                     char **old_values = s->resp_headers_values;
                     s->resp_headers_names  = jk_pool_alloc(s->pool,
@@ -1417,12 +1421,12 @@ static int JK_METHOD service(jk_endpoint_t *e,
                         memcpy(s->resp_headers_values, old_values, s->num_resp_headers * sizeof(char *));
                     }
                     s->resp_headers_names[s->num_resp_headers] = "Set-Cookie";
-                    s->resp_headers_values[s->num_resp_headers] = jk_pool_strcatv(s->pool, p->worker->session_cookie,
+                    s->resp_headers_values[s->num_resp_headers] = jk_pool_strcatv(s->pool, cookie_name,
                                                                                   "=.", rec->route,
                                                                                   NULL);
-                    if (*p->worker->session_cookie_path) {
+                    if (*cookie_path) {
                         s->resp_headers_values[s->num_resp_headers] = jk_pool_strcatv(s->pool, s->resp_headers_values[s->num_resp_headers],
-                                                                                      ";PATH=", p->worker->session_cookie_path,
+                                                                                      ";PATH=", cookie_path,
                                                                                       NULL);
                     }
                     s->resp_headers_values[s->num_resp_headers] = jk_pool_strcatv(s->pool, s->resp_headers_values[s->num_resp_headers],
