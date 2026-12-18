@@ -61,7 +61,7 @@ jobs:
                         -e '/JkWorkersFile/ s:JkWorkersFile conf/.*:JkWorkersFile /etc/apache2/workers.properties:' \
                         -e '/JkLogFile/ s:logs:/var/log/apache2:' \
                         -e '/JkShmFile/ s:logs:/var/log/apache2:' \
-                        -e "/LoadModule/ s:modules:$mydir/native/apache2:" \
+                        -e "/LoadModule/ s:modules:$mydir/native/apache-2.0:" \
                         conf-available/httpd-jk.conf
             sudo ln -s ../conf-available/httpd-jk.conf conf-enabled/httpd-jk.conf
             # Show patched config changes (debug)
