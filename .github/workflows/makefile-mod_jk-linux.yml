@@ -1,0 +1,91 @@
+#    Licensed under the Apache License, Version 2.0 (the "License");
+#    you may not use this file except in compliance with the License.
+#    You may obtain a copy of the License at
+#
+#        http://www.apache.org/licenses/LICENSE-2.0
+#
+#    Unless required by applicable law or agreed to in writing, software
+#    distributed under the License is distributed on an "AS IS" BASIS,
+#    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+#    See the License for the specific language governing permissions and
+#    limitations under the License.
+
+name: mod_jk Linux Makefile CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+    runs-on: ubuntu-24.04
+    steps:
+    - name: Provide Apache httpd
+      shell: bash
+      run: |
+        echo on
+        sudo apt-get update
+        sudo apt-get install apache2-dev libtool-bin
+    - uses: actions/checkout@v7
+    - name: Make mod_jk
+      shell: bash
+      run: |
+        echo on
+        cd native
+        sh buildconf.sh
+        ./configure --with-apxs=/usr/bin/apxs2
+        make
+    - uses: actions/upload-artifact@v7
+      with:
+        name: mod_jk.so
+        path: native/apache-2.0/mod_jk.so
+    - name: install mod_jk
+      shell: bash
+      run: |
+            # Install module and default config
+            mydir=`pwd`
+            cp -p conf/*.conf /etc/apache2/conf-available/
+            cp -p conf/*.properties /etc/apache2/
+            # Adjust config
+            cd /etc/apache2/
+            sed -i.orig -e 's:Listen 80:Listen 8000:' -e 's:Listen 443:Listen 8443:' ports.conf
+            sed -i.orig -e '/VirtualHost/ s/:80>/:8000>/' sites-enabled/000-default.conf
+            cp -p uriworkermap.properties uriworkermap.properties.orig
+            echo '/*=balancer' >> uriworkermap.properties
+            sed -i.orig -e 's#worker.node1.port=8109#worker.node1.port=8009#' \
+                        -e 's#worker.node2.activation=A#worker.node2.activation=S#' workers.properties
+            sed -i.orig -e '/JkMountFile/ s:# *JkMountFile conf/.*properties:JkMountFile /etc/apache2/uriworkermap.properties:' \
+                        -e '/JkWorkersFile/ s:JkWorkersFile conf/.*:JkWorkersFile /etc/apache2/workers.properties:' \
+                        -e '/JkLogFile/ s:logs:/var/log/apache2:' \
+                        -e '/JkShmFile/ s:logs:/var/log/apache2:' \
+                        -e "/LoadModule/ s:modules:$mydir/native/apache2:" \
+                        conf-available/httpd-jk.conf
+            ln -s ../conf-available/httpd-jk.conf conf-enabled/httpd-jk.conf
+            # Show patched config changes (debug)
+            cd /etc/apache2/
+            diff -w -u ports.conf.orig ports.conf || :
+            diff -w -u sites-enabled/000-default.conf.orig sites-enabled/000-default.conf || :
+            diff -w -u conf-available/httpd-jk.conf.orig conf-enabled/httpd-jk.conf || :
+            diff -w -u uriworkermap.properties.orig uriworkermap.properties || :
+            diff -w -u workers.properties.orig workers.properties || :
+            # Install and start httpd service
+            cd
+            apachectl configtest
+            systemctl enable --now apache2
+            systemctl restart apache2
+            systemctl status apache2
+    - name: test mod_jk
+      shell: bash
+      run: |
+            # Check jk-status for magic string
+            curl -q http://localhost:8000/jk-status > jk-status.out
+            grep -q 'JK Status Manager for localhost:8000' jk-status.out
+            grep  'Server Version:' jk-status.out
+            systemctl stop apache2
+
+            
