@@ -82,6 +82,11 @@
         URI mapping rules that may be reloaded while the request is in progress.
         (markt)
       </fix>
+      <fix>
+        Merge <code>JkLocalAddrIndicator</code> from the global server into
+        virtual hosts. Previously <code>JK_LOCAL_ADDR</code> was ignored in a
+        virtual host unless the directive was repeated there. (abernal)
+      </fix>
     </changelog>
   </subsection>
   <subsection name="IIS">

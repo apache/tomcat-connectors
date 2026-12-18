@@ -3273,6 +3273,8 @@ static void *merge_jk_config(apr_pool_t * p, void *basev, void *overridesv)
         overrides->auth_type_indicator = base->auth_type_indicator;
     if (!overrides->local_name_indicator)
         overrides->local_name_indicator = base->local_name_indicator;
+    if (!overrides->local_addr_indicator)
+        overrides->local_addr_indicator = base->local_addr_indicator;
     if (!overrides->local_port_indicator)
         overrides->local_port_indicator = base->local_port_indicator;
 
