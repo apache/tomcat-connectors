@@ -150,6 +150,9 @@
   <subsection name="Common">
     <changelog>
       <update>
+        Support for workers of type ajp12 and ajp14 will be removed soon. (rjung)
+      </update>
+      <update>
         JkStatus Ant Task: Remove unmaintained jkstatus ant task.
         Base classes needed from Tomcat have been removed since Tomcat 9. (rjung)
       </update>
@@ -168,9 +171,6 @@
       <update>
         Remove remaining outdated mentions of jni, jserv, NSAPI (Netscape) and
         Tomcat auto-config in source and docs. (rjung)
-      </update>
-      <update>
-        Add notice about expected removal of support for ajp12 and ajp14. (rjung)
       </update>
       <update>
         Constify static arrays of string constants. (rjung)
