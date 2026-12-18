@@ -21,8 +21,6 @@ permissions:
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
     runs-on: ubuntu-24.04
     steps:
     - name: Provide Apache httpd
@@ -49,23 +47,23 @@ jobs:
       run: |
             # Install module and default config
             mydir=`pwd`
-            cp -p conf/*.conf /etc/apache2/conf-available/
-            cp -p conf/*.properties /etc/apache2/
+            sudo cp -p conf/*.conf /etc/apache2/conf-available/
+            sudo cp -p conf/*.properties /etc/apache2/
             # Adjust config
             cd /etc/apache2/
-            sed -i.orig -e 's:Listen 80:Listen 8000:' -e 's:Listen 443:Listen 8443:' ports.conf
-            sed -i.orig -e '/VirtualHost/ s/:80>/:8000>/' sites-enabled/000-default.conf
+            sudo sed -i.orig -e 's:Listen 80:Listen 8000:' -e 's:Listen 443:Listen 8443:' ports.conf
+            sudo sed -i.orig -e '/VirtualHost/ s/:80>/:8000>/' sites-enabled/000-default.conf
             cp -p uriworkermap.properties uriworkermap.properties.orig
-            echo '/*=balancer' >> uriworkermap.properties
-            sed -i.orig -e 's#worker.node1.port=8109#worker.node1.port=8009#' \
+            sudo echo '/*=balancer' >> uriworkermap.properties
+            sudo sed -i.orig -e 's#worker.node1.port=8109#worker.node1.port=8009#' \
                         -e 's#worker.node2.activation=A#worker.node2.activation=S#' workers.properties
-            sed -i.orig -e '/JkMountFile/ s:# *JkMountFile conf/.*properties:JkMountFile /etc/apache2/uriworkermap.properties:' \
+            sudo sed -i.orig -e '/JkMountFile/ s:# *JkMountFile conf/.*properties:JkMountFile /etc/apache2/uriworkermap.properties:' \
                         -e '/JkWorkersFile/ s:JkWorkersFile conf/.*:JkWorkersFile /etc/apache2/workers.properties:' \
                         -e '/JkLogFile/ s:logs:/var/log/apache2:' \
                         -e '/JkShmFile/ s:logs:/var/log/apache2:' \
                         -e "/LoadModule/ s:modules:$mydir/native/apache2:" \
                         conf-available/httpd-jk.conf
-            ln -s ../conf-available/httpd-jk.conf conf-enabled/httpd-jk.conf
+            sudo ln -s ../conf-available/httpd-jk.conf conf-enabled/httpd-jk.conf
             # Show patched config changes (debug)
             cd /etc/apache2/
             diff -w -u ports.conf.orig ports.conf || :
@@ -75,10 +73,10 @@ jobs:
             diff -w -u workers.properties.orig workers.properties || :
             # Install and start httpd service
             cd
-            apachectl configtest
-            systemctl enable --now apache2
-            systemctl restart apache2
-            systemctl status apache2
+            sudo apachectl configtest
+            sudo systemctl enable --now apache2
+            sudo systemctl restart apache2
+            sudo systemctl status apache2
     - name: test mod_jk
       shell: bash
       run: |
@@ -86,6 +84,6 @@ jobs:
             curl -q http://localhost:8000/jk-status > jk-status.out
             grep -q 'JK Status Manager for localhost:8000' jk-status.out
             grep  'Server Version:' jk-status.out
-            systemctl stop apache2
+            sudo systemctl stop apache2
 
             
